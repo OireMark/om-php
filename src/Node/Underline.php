@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace OireMark\Node;
 
+use Override;
+
 /**
  * OmPHP, a parser for the OireMark markup language
  * Copyright © 2026 André Polykanine, Oire Software, https://oire.org/
@@ -26,7 +28,7 @@ namespace OireMark\Node;
  *
  * @psalm-api
  */
-final readonly class Underline implements InlineNode
+final readonly class Underline implements InlineContainerNode
 {
     /**
      * @param list<InlineNode> $content
@@ -35,4 +37,10 @@ final readonly class Underline implements InlineNode
         public int $line,
         public array $content,
     ) {}
+
+    #[Override]
+    public function withContent(array $content): self
+    {
+        return new self($this->line, $content);
+    }
 }

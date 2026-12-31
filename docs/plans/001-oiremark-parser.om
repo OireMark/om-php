@@ -190,17 +190,18 @@ h3. Task 9: Parse links and images
 
 h4. Files
 
-* Create: `src/Node/Link.php`, `src/Node/Image.php`, `src/Internal/UrlReader.php`
-* Modify: `src/Internal/InlineParser.php`
+* Create: `src/Node/Link.php`, `src/Node/Image.php`, `src/Node/InlineContainerNode.php`, and `tests/LinkTest.php`
+* Create: `src/Internal/UrlReader.php`, `Url.php`, `Address.php`, `SelfLinks.php`, `ImageSize.php`, `ConstructKind.php`, `OpenConstruct.php`, `LinkBuilder.php`, `LinkRemover.php`
+* Modify: `src/Internal/InlineParser.php`, `InlineTokenizer.php`, `BracketPairs.php`, `LineClassifier.php`, `BlockScanner.php`, `HeadingParser.php`, `IdAssigner.php`, `PlainText.php`, `Tag.php`, `src/Node/Quote.php` and the nodes for formatting, `src/HtmlRenderer.php`
 
 h4. Steps
 
-* [ ] Where a URL ends, how it is normalized, and unsafe schemes
-* [ ] Self-links, mentions, images with sizes, and linked images
-* [ ] The errors for links inside links, and tag names as link text
-* [ ] Quotes with a source URL: `cite`, and the author as a link
-* [ ] Links in the title of `[more]`, reduced to their text
-* [ ] `07-links` and `08-images` pass, except cases with named addresses or footnotes
+* [x] Where a URL ends, how it is normalized, and unsafe schemes
+* [x] Self-links, mentions, images with sizes, and linked images
+* [x] The errors for links inside links, and tag names as link text
+* [x] Quotes with a source URL: `cite`, and the author as a link
+* [x] Links in the title of `[more]`, reduced to their text (a link with a named address stays until Task 10 knows whether the name is defined)
+* [x] `07-links` and `08-images` pass, except cases with named addresses, footnotes, language spans or profiles
 
 h3. Task 10: Parse named addresses
 
@@ -369,6 +370,21 @@ Record every disagreement here, with the case or the section it concerns, and ho
 * [ ] *Whitespace in a checkbox name (Section 9, "Checkbox Name").* A name made only of whitespace counts as not set, but the spec does not say which characters are whitespace. With only spaces and tabs, a no-break space would leave the checkbox without a name. No case covers this. Suggested rule: the definition in Section 5, the Unicode White_Space property. The parser here works that way.
 * [ ] *A short definition after the long form (Section 15, "Rules" and "Grouping").* It is open whether a line `: c` directly after `[/def]` is one more definition of the term in the tag, or a `definition-without-term` error. No case covers this. Suggested rule: it is one more definition, because the term is above it and both forms share one list. The parser here works that way.
 * [ ] *Terms before the long form (Section 15, "Rules"; Section 22, "Errors").* A term must be followed by another term or a definition, and the spec does not say whether `[def B]` counts as one after `; A`. No case covers this. Suggested rule: it counts as another term, so A and B share the content of the block. That is also the only way to give several terms a long definition. The parser here works that way.
+* [ ] *A closing bracket after an address (Section 7, "Where a URL Ends").* An unbalanced `]` ends an address "inside link text". But the brackets around it can also be a remark, as in `[See [the guide]:/guide.]`, or a title, as in `[more See [the guide]:/guide]`. Whether they are link text also depends on what follows them, which is only known once the address has ended. No case covers the remark. Suggested rule: an unbalanced `]` ends the address if any bracket is open before the link, and is part of it otherwise. The parser here works that way.
+* [ ] *Code spans in an address (Section 5, "Pairing Algorithm"; Section 7, "Where a URL Ends").* Code spans are found first, but an address is fully literal, and a code span is not among the things that end it. So it is open what ``[a]:/b`c d` `` gives. No case covers this. Suggested rule: a code span ends the address, and a backtick without a partner is part of it. The parser here works that way.
+* [ ] *A language span that ends with a link (Section 7, "Where a URL Ends"; Section 17).* In `[lang fr][le guide]:/guide[/lang]`, the closing tag has balanced brackets, so by the list in Section 7 it belongs to the address, and the span is never closed. No case covers this. Suggested rule: `[/lang]` ends an address if a language span is open. The parser here works that way.
+* [ ] *A reserved endnote reference in an address (Section 7).* Only a footnote reference ends an address, so `[a]:/b[en1]` is a link to `/b[en1]`. When endnotes come, its meaning would change, which reserving the name should prevent. No case covers this. Suggested rule: `[en1]` ends an address too, and is a `reserved-tag` error. The parser here follows the text, so it is part of the address.
+* [ ] *An address of which nothing is left (Section 7, "Where a URL Ends").* In `[a]:...`, all characters are removed from the end. No case covers this. Suggested rule: then there is no address, so the brackets are text, or a tag as usual. The parser here works that way.
+* [ ] *Which whitespace ends an address or makes a link text empty (Section 7).* The spec does not name the characters. A form feed is whitespace and also a control character, which would be an `unsafe-url` error. No case covers this. Suggested rule: the definition in Section 5, the Unicode White_Space property, and whitespace ends the address before control characters are looked for. A link text of only whitespace counts as empty, so `[ ]:/a` is text. The parser here works that way.
+* [ ] *Remarks that look like a scheme (Section 7, "Self-Linking URLs").* By the text, `[Note: see below]` has an explicit scheme and is a self-link, and `[javascript: see below]` is an error. No case covers this. Suggested rule: brackets with whitespace or a code span in them are never a self-link, because an address cannot contain them. The parser here works that way.
+* [ ] *An address in brackets after an exclamation mark (Section 7, "Self-Linking URLs"; Section 8, "Basic Image").* It is open whether `Look![www.example.com]` is an exclamation mark with a self-link, or an image without an address, which "renders literally". No case covers this. Suggested rule: it is text. The parser here works that way.
+* [ ] *Paths that look like an email address (Section 7, "Email Detection").* By the text, `/users/me@example.com` matches the email pattern and becomes `mailto:/users/me@example.com`, although a relative path should stay unchanged. Links to profiles on other servers look like this. No case covers this. Suggested rule: an address with `/`, `?` or `#` is not an email address. The parser here follows the text.
+* [ ] *Brackets in an alt text (Section 8, "Basic Image").* Alt text is plain text, but it is open what links, images, footnote references and tags in it give. No case covers this. Suggested rule: links, images and references in it are literal text, addresses included, so they are neither checked nor a `nested-link` error. Tags without an address are errors, as everywhere within a line. The parser here works that way.
+* [ ] *How large an image size may be (Section 8, "With Dimensions").* The spec sets no limit, and does not mention leading zeros. No case covers this. Suggested rule: as for list numbers, at most nine digits, not counting leading zeros, which are accepted and left out. A longer number is an `invalid-image-size` error. The parser here works that way.
+* [ ] *Punctuation after the source of a quote (Section 12, "Bracket Form").* The source follows the rules for link addresses, so the full stop in `[quote]:https://example.com.` is not part of it. Then the tag does not stand alone, the line is a link, and `[/quote]` is a `mismatched-tag` error. No case covers this. Suggested rule: keep the text, say so in Section 12, and add a case. The parser here works that way.
+* [ ] *A closing tag as link text (Section 7, "Tag Names as Link Text").* The section speaks of the name of a tag, and it is open whether `[/note]:/a` is a link. No case covers this. Suggested rule: the colon decides here too, so it is a link, except for a `[/lang]` that closes a span. The parser here works that way.
+* [ ] *What counts as a mention (Section 7, "Mentions"; Section 12).* It is open whether `[\@a]:/b`, a linked image with the alt text `@a`, and the linked author in `[quote @a]:/b` are mentions. No case covers this. Suggested rule: what counts is the text of the link as for heading IDs, with escapes applied and with alt texts, and a linked author is a link like any other, so all three are. The parser here works that way.
+* [ ] *What the tree keeps of an image (the guide, "Data Model").* The guide gives an image only its plain alt text. But an image with an undefined name is output as text in which the formatting stays (Section 7, "Undefined and unused names"), and the plain text has lost it. Suggested rule: let the guide keep the formatted alt text too. The parser here has it in `Image::$content`.
 
 h2. After this plan
 

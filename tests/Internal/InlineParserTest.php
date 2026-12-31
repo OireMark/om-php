@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OireMark\Tests\Internal;
 
+use OireMark\Exception\OireMarkException;
 use OireMark\Internal\InlineParser;
 use OireMark\Node\Code;
 use OireMark\Node\Emphasis;
@@ -115,16 +116,16 @@ final class InlineParserTest extends TestCase
      * would be 64 times, so the limit leaves room for a busy machine.
      */
     #[DataProvider('provideHostileText')]
-    public function testTimeGrowsWithLength(string $part): void
+    public function testTimeGrowsWithLength(string $part, string $start = '', string $end = '', string $middle = ''): void
     {
-        $short = self::measure(str_repeat($part, 5_000));
-        $long = self::measure(str_repeat($part, 40_000));
+        $short = self::measure($start . str_repeat($part, 5_000) . $middle . str_repeat($end, 5_000));
+        $long = self::measure($start . str_repeat($part, 40_000) . $middle . str_repeat($end, 40_000));
 
         self::assertLessThan(24.0, $long / $short);
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{0: string, 1?: string, 2?: string, 3?: string}>
      */
     public static function provideHostileText(): iterable
     {
@@ -137,6 +138,26 @@ final class InlineParserTest extends TestCase
         yield 'code spans' => ['`a` '];
         yield 'backslashes' => ['\\'];
         yield 'one run of markers' => ['*'];
+        yield 'links' => ['[a]:/b '];
+        yield 'links that nothing separates' => ['[a]:/b'];
+        yield 'links with much to remove' => ['[a]:/b).*'];
+        yield 'one address with parentheses' => [')', '[a]:/b'];
+        yield 'one address with balanced parentheses' => ['()', '[a]:/b'];
+        yield 'self-links' => ['[a:b] [c@d.e] '];
+        yield 'openers of self-links' => ['[a:'];
+        yield 'openers of email addresses' => ['[a@'];
+        yield 'brackets inside each other before an email address' => ['[', '', ']', 'a@b '];
+        yield 'schemes inside each other' => ['[a:', '', ']', ' '];
+        yield 'email addresses inside each other' => ['[a@b.c', '', ']'];
+        yield 'links inside each other' => ['[a', '', ']:/b'];
+        yield 'images inside each other' => ['![a', '', ']:/b'];
+        yield 'images' => ['![a]{1x2}:/b '];
+        yield 'sizes that nothing closes' => ['![a]{'];
+        yield 'names' => ['[a]:[b]'];
+        yield 'names that nothing closes' => ['[a]:[b'];
+        yield 'language tags as links' => ['[lang a]:/b '];
+        yield 'language spans inside each other' => ['[lang a]', '', '[/lang]'];
+        yield 'blank brackets' => ['[ '];
     }
 
     /**
@@ -150,7 +171,13 @@ final class InlineParserTest extends TestCase
 
         for ($i = 0; $i < 5; ++$i) {
             $start = hrtime(true);
-            InlineParser::parse(1, $text);
+
+            try {
+                InlineParser::parse(1, $text);
+            } catch (OireMarkException) {
+                // An error at the end of a long line has to be found in proportional time too.
+            }
+
             $times[] = (float) (hrtime(true) - $start);
         }
 

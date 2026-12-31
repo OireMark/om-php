@@ -43,6 +43,30 @@ final class InlineParser
      */
     public static function parse(int $line, string $text): array
     {
-        return MarkerPairer::build($line, (new InlineTokenizer($line, $text))->tokenize());
+        $errors = new LineErrors($line);
+        $content = self::collect($errors, $text);
+        $errors->throwFirst();
+
+        return $content;
+    }
+
+    /**
+     * Parses text of a line that can have other errors too. If there is an error, the result has no meaning.
+     *
+     * @param LineErrors $errors     Gets the errors, for the caller to throw the first one
+     * @param bool       $isLinkText Whether the whole text becomes a link, so that no other link can be in it
+     *
+     * @return list<InlineNode>
+     */
+    public static function collect(LineErrors $errors, string $text, bool $isLinkText = false): array
+    {
+        $tokens = (new InlineTokenizer($errors, $text, $isLinkText))->tokenize();
+        $content = MarkerPairer::build($errors->line, $tokens);
+
+        if ($isLinkText) {
+            (new LinkBuilder($errors))->checkName($tokens, $content);
+        }
+
+        return $content;
     }
 }

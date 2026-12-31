@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OireMark\Internal;
 
 use OireMark\ErrorId;
-use OireMark\Exception\OireMarkException;
 use OireMark\Node\BlockNode;
 use OireMark\Node\ContainerNode;
 use OireMark\Node\Heading;
@@ -48,16 +47,12 @@ final class IdAssigner
     public function __construct(private readonly Slugger $slugger) {}
 
     /**
-     * @throws OireMarkException If another heading has the same custom ID
+     * Reserves the custom ID of a heading, and reports it if another heading has the same one.
      */
-    public function reserveCustomId(string $id, int $line): void
+    public function reserveCustomId(string $id, LineErrors $errors): void
     {
         if (isset($this->taken[$id])) {
-            throw new OireMarkException(
-                ErrorId::DuplicateId,
-                $line,
-                sprintf('Another heading already has the ID "%s".', $id),
-            );
+            $errors->add(ErrorId::DuplicateId, sprintf('Another heading already has the ID "%s".', $id));
         }
 
         $this->taken[$id] = true;

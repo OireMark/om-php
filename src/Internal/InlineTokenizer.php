@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OireMark\Internal;
 
 use OireMark\ErrorId;
-use OireMark\Exception\OireMarkException;
 use OireMark\Node\Code;
 use OireMark\Node\InlineNode;
 
@@ -38,27 +37,46 @@ final class InlineTokenizer
     private const string PUNCTUATION = '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~';
 
     /** The characters that can begin anything but plain text. */
-    private const string SPECIAL = '\\`[*_-+~^=';
+    private const string SPECIAL = '\\`![]*_-+~^=';
     private const string NO_BREAK_SPACE = "\u{A0}";
     private readonly BacktickRuns $backticks;
-    private readonly LineErrors $errors;
-
-    /** Is null until the text has a bracket. */
-    private ?BracketPairs $brackets = null;
+    private readonly BracketPairs $brackets;
+    private readonly SelfLinks $selfLinks;
+    private readonly LinkBuilder $links;
     private int $offset = 0;
 
-    /** @var list<string|InlineNode|Marker> */
+    /** The offset after the last link, image or reference. A marker there has no letter before it, but a construct. */
+    private int $constructEnd = -1;
+
+    /** @var list<OpenConstruct> The links and images around the offset, the innermost last */
+    private array $open = [];
+
+    /**
+     * The tokens before each open link and image. They are not kept in the constructs, because a list with two owners
+     * is copied when it changes, which would make a line of many links slow.
+     *
+     * @var list<list<string|InlineNode|Marker>>
+     */
+    private array $outerTokens = [];
+
+    /** @var list<string|InlineNode|Marker> The tokens of the innermost link or image, or of the line */
     private array $tokens = [];
 
-    public function __construct(private readonly int $line, private readonly string $text)
-    {
+    /**
+     * @param bool $isLinkText Whether the whole text becomes a link
+     */
+    public function __construct(
+        private readonly LineErrors $errors,
+        private readonly string $text,
+        private readonly bool $isLinkText = false,
+    ) {
         $this->backticks = new BacktickRuns($text);
-        $this->errors = new LineErrors($line);
+        $this->brackets = new BracketPairs($text, $this->backticks);
+        $this->selfLinks = new SelfLinks($text, $this->backticks);
+        $this->links = new LinkBuilder($errors);
     }
 
     /**
-     * @throws OireMarkException
-     *
      * @return list<string|InlineNode|Marker>
      */
     public function tokenize(): array
@@ -69,13 +87,13 @@ final class InlineTokenizer
             match ($this->text[$this->offset]) {
                 '`' => $this->readBackticks(),
                 '\\' => $this->readBackslash(),
+                '!' => $this->readExclamationMark(),
                 '[' => $this->readBracket(),
+                ']' => $this->readClosingBracket(),
                 '*', '_', '-', '+', '~', '^', '=' => $this->readMarkers(),
                 default => $this->addText(strcspn($this->text, self::SPECIAL, $this->offset)),
             };
         }
-
-        $this->errors->throwFirst();
 
         return $this->tokens;
     }
@@ -95,7 +113,7 @@ final class InlineTokenizer
             return;
         }
 
-        $this->tokens[] = new Code($this->line, self::removePadding($this->slice($start, $end - $start)));
+        $this->tokens[] = new Code($this->errors->line, self::removePadding($this->slice($start, $end - $start)));
         $this->offset = $end + $length;
     }
 
@@ -117,13 +135,91 @@ final class InlineTokenizer
     }
 
     /**
-     * Reads an opening bracket. A tag that stands alone on its line never gets here, so any other one is an error.
+     * Reads an exclamation mark, which begins an image if an address follows the brackets after it.
      */
+    private function readExclamationMark(): void
+    {
+        $opening = $this->offset + 1;
+
+        if ($this->brackets->addressEnd($opening) === null) {
+            $this->addText(1);
+
+            return;
+        }
+
+        $isAllowed = in_array($this->innermostKind(), [null, ConstructKind::Link], true);
+        $this->openConstruct($isAllowed ? ConstructKind::Image : ConstructKind::Literal, $opening);
+    }
+
     private function readBracket(): void
     {
-        $this->brackets ??= new BracketPairs($this->text, $this->backticks);
-        $closing = $this->brackets->closing($this->offset);
-        $tag = $closing === null ? null : TagReader::read($this->text, $this->offset, $closing);
+        $opening = $this->offset;
+        $closing = $this->brackets->closing($opening);
+
+        if ($closing === null) {
+            $this->addText(1);
+        } elseif ($this->brackets->addressEnd($opening) !== null) {
+            $this->readLink($opening);
+        } elseif ($this->brackets->isNoteReference($opening) && $this->text[$opening + 1] === 'f') {
+            $this->readFootnoteReference($closing);
+        } elseif (!$this->brackets->isImage($opening) && $this->selfLinks->isSelfLink($opening, $closing)) {
+            $this->readSelfLink($closing);
+        } else {
+            $this->checkTag($closing);
+            $this->addText(1);
+        }
+    }
+
+    private function readLink(int $opening): void
+    {
+        $outer = $this->innermostKind();
+
+        if ($outer === ConstructKind::Link) {
+            $this->reportNestedLink();
+        }
+
+        $this->openConstruct($outer === null ? ConstructKind::Link : ConstructKind::Literal, $opening);
+    }
+
+    /**
+     * Reads a reference such as [fn1]. Until footnotes are parsed, it is text.
+     */
+    private function readFootnoteReference(int $closing): void
+    {
+        if ($this->innermostKind() === ConstructKind::Link) {
+            $this->reportNestedLink();
+        }
+
+        $this->addText($closing + 1 - $this->offset);
+        $this->constructEnd = $this->offset;
+    }
+
+    private function readSelfLink(int $closing): void
+    {
+        $outer = $this->innermostKind();
+        $length = $closing + 1 - $this->offset;
+
+        if ($outer === null) {
+            $this->tokens[] = $this->links->buildSelfLink($this->slice($this->offset + 1, $length - 2));
+            $this->offset += $length;
+            $this->constructEnd = $this->offset;
+
+            return;
+        }
+
+        if ($outer === ConstructKind::Link) {
+            $this->reportNestedLink();
+        }
+
+        $this->addText($length);
+    }
+
+    /**
+     * Reports a tag within the line. A tag that stands alone on its line never gets here, so any other one is an error.
+     */
+    private function checkTag(int $closing): void
+    {
+        $tag = TagReader::read($this->text, $this->offset, $closing);
 
         if ($tag?->name->isReserved() === true) {
             $this->errors->add(ErrorId::ReservedTag, $tag->name->reservedMessage());
@@ -134,8 +230,72 @@ final class InlineTokenizer
                 sprintf('The tag [%s%s] must stand alone on its line.', $tag->isClosing ? '/' : '', $tag->name->value),
             );
         }
+    }
 
-        $this->addText(1);
+    /**
+     * Starts the text of a link or an image, which gets tokens of its own.
+     */
+    private function openConstruct(ConstructKind $kind, int $opening): void
+    {
+        $this->open[] = new OpenConstruct($kind, $opening, $this->brackets->closing($opening) ?? $opening);
+
+        if ($kind === ConstructKind::Literal) {
+            $this->addText($opening + 1 - $this->offset);
+
+            return;
+        }
+
+        $this->outerTokens[] = $this->tokens;
+        $this->tokens = [];
+        $this->offset = $opening + 1;
+    }
+
+    private function readClosingBracket(): void
+    {
+        $construct = $this->open[count($this->open) - 1] ?? null;
+
+        if ($construct?->closing !== $this->offset) {
+            $this->addText(1);
+
+            return;
+        }
+
+        array_pop($this->open);
+        $start = $this->brackets->addressStart($construct->opening) ?? $this->offset;
+        $end = $this->brackets->addressEnd($construct->opening) ?? $this->offset + 1;
+
+        if ($construct->kind === ConstructKind::Literal) {
+            $this->addText($end - $this->offset);
+
+            return;
+        }
+
+        $address = $this->slice($start, $end - $start);
+        // Between the closing bracket and the colon, there can only be the size of an image.
+        $size = $this->slice($this->offset + 1, $start - $this->offset - 2);
+        $node = $construct->kind === ConstructKind::Image
+            ? $this->links->buildImage($this->tokens, $size, $address)
+            : $this->links->buildLink($this->tokens, $address);
+
+        $this->tokens = array_pop($this->outerTokens) ?? [];
+        $this->tokens[] = $node;
+        $this->offset = $end;
+        $this->constructEnd = $end;
+    }
+
+    /**
+     * Returns the kind of the link or image around the offset, or null if a link can stand here.
+     */
+    private function innermostKind(): ?ConstructKind
+    {
+        $construct = $this->open[count($this->open) - 1] ?? null;
+
+        return $construct === null && $this->isLinkText ? ConstructKind::Link : $construct?->kind;
+    }
+
+    private function reportNestedLink(): void
+    {
+        $this->errors->add(ErrorId::NestedLink, 'The text of a link cannot contain another link or a footnote reference.');
     }
 
     /**
@@ -172,7 +332,7 @@ final class InlineTokenizer
      */
     private function createMarker(MarkerKind $kind, int $end): Marker
     {
-        $before = Characters::before($this->text, $this->offset);
+        $before = $this->offset === $this->constructEnd ? '' : Characters::before($this->text, $this->offset);
         // Of all escapes, only the one for a no-break space starts with a character of another class.
         $after = $this->slice($end, 2) === '\\ ' ? self::NO_BREAK_SPACE : Characters::at($this->text, $end);
 

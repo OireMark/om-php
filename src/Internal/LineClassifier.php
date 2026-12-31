@@ -44,10 +44,10 @@ final class LineClassifier
             return new Line($number, LineKind::Blank, '', '');
         }
 
-        $tag = self::readTag($text);
+        $tagLine = self::readTagLine($number, $text);
 
-        if ($tag !== null) {
-            return new Line($number, $tag, mb_substr($text, $tag->argumentOffset, -1, '8bit'), $text);
+        if ($tagLine !== null) {
+            return $tagLine;
         }
 
         $fenceLength = strspn($text, '`');
@@ -97,18 +97,37 @@ final class LineClassifier
     }
 
     /**
-     * Reads the tag that a line consists of. Returns null if there is none, or if there is anything after it.
+     * Reads the tag that a line consists of. Returns null if there is none, or if there is anything after it. Only a
+     * quote can have an address after its tag. With any other tag, or with more text, that is a link.
      */
-    private static function readTag(string $text): ?Tag
+    private static function readTagLine(int $number, string $text): ?Line
     {
-        if ($text[0] !== '[' || !str_ends_with($text, ']')) {
+        if ($text[0] !== '[' || (!str_ends_with($text, ']') && !str_starts_with($text, '[quote'))) {
             return null;
         }
 
-        $last = mb_strlen($text, '8bit') - 1;
-        $closing = (new BracketPairs($text, new BacktickRuns($text)))->closing(0);
+        $end = mb_strlen($text, '8bit');
+        $brackets = new BracketPairs($text, new BacktickRuns($text));
+        $closing = $brackets->closing(0);
+        $tag = $closing === null ? null : TagReader::read($text, 0, $closing);
 
-        return $closing === $last ? TagReader::read($text, 0, $last) : null;
+        if ($closing === null || $tag === null) {
+            return null;
+        }
+
+        if ($closing < $end - 1) {
+            $start = $brackets->addressStart(0);
+
+            if ($tag->name !== TagName::Quote || $tag->isClosing || $start === null || $brackets->addressEnd(0) !== $end) {
+                return null;
+            }
+
+            $tag = $tag->withAddress(mb_substr($text, $start, null, '8bit'));
+        }
+
+        $argument = mb_substr($text, $tag->argumentOffset, $closing - $tag->argumentOffset, '8bit');
+
+        return new Line($number, $tag, $argument, $text);
     }
 
     /**

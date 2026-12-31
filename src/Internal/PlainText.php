@@ -6,17 +6,10 @@ namespace OireMark\Internal;
 
 use InvalidArgumentException;
 use OireMark\Node\Code;
-use OireMark\Node\Deleted;
-use OireMark\Node\Emphasis;
-use OireMark\Node\Highlight;
+use OireMark\Node\Image;
+use OireMark\Node\InlineContainerNode;
 use OireMark\Node\InlineNode;
-use OireMark\Node\Inserted;
-use OireMark\Node\Keyboard;
-use OireMark\Node\Strong;
-use OireMark\Node\Subscript;
-use OireMark\Node\Superscript;
 use OireMark\Node\Text;
-use OireMark\Node\Underline;
 
 /**
  * OmPHP, a parser for the OireMark markup language
@@ -51,20 +44,24 @@ final class PlainText
         return implode('', array_map(self::ofNode(...), $content));
     }
 
+    /**
+     * Tells whether a link with this content names a person: whether its text begins with "@" (Section 7 of the spec,
+     * "Mentions").
+     *
+     * @param list<InlineNode> $content
+     */
+    public static function isMention(array $content): bool
+    {
+        return str_starts_with(self::of($content), '@');
+    }
+
     private static function ofNode(InlineNode $node): string
     {
         return match (true) {
             $node instanceof Text => $node->text,
             $node instanceof Code => $node->code,
-            $node instanceof Strong,
-            $node instanceof Emphasis,
-            $node instanceof Underline,
-            $node instanceof Deleted,
-            $node instanceof Inserted,
-            $node instanceof Subscript,
-            $node instanceof Superscript,
-            $node instanceof Keyboard,
-            $node instanceof Highlight => self::of($node->content),
+            $node instanceof Image => $node->alt,
+            $node instanceof InlineContainerNode => self::of($node->content),
             default => throw new InvalidArgumentException(sprintf('The text of %s is not defined.', $node::class)),
         };
     }

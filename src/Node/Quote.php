@@ -33,16 +33,20 @@ final readonly class Quote implements ContainerNode
     /**
      * @param list<BlockNode>       $blocks
      * @param list<InlineNode>|null $author
+     * @param string|null           $url    The normalized address of the source, if it is known
+     * @param string|null           $name   The name that stands for the address of the source, if there is one
      */
     public function __construct(
         public int $line,
         public array $blocks,
         public ?array $author = null,
+        public ?string $url = null,
+        public ?string $name = null,
     ) {}
 
     #[Override]
     public function withBlocks(array $blocks): self
     {
-        return new self($this->line, $blocks, $this->author);
+        return new self($this->line, $blocks, $this->author, $this->url, $this->name);
     }
 }

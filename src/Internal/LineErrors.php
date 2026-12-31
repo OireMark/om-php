@@ -35,7 +35,7 @@ final class LineErrors
     private ?ErrorId $id = null;
     private string $message = '';
 
-    public function __construct(private readonly int $line) {}
+    public function __construct(public readonly int $line) {}
 
     public function add(ErrorId $id, string $message): void
     {

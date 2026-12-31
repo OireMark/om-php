@@ -221,10 +221,14 @@ final class BlockScanner
     private static function createBuilder(TagName $tag, Line $line): Closure
     {
         $number = $line->number;
-        $title = $line->text === '' ? null : InlineParser::parse($number, $line->text);
+        $address = $line->kind instanceof Tag ? $line->kind->address : null;
+        $errors = new LineErrors($number);
+        $title = $line->text === '' ? null : InlineParser::collect($errors, $line->text, isLinkText: $address !== null);
+        $source = $address === null ? null : Address::read($address, $errors);
+        $errors->throwFirst();
 
         if ($tag === TagName::Quote) {
-            return static fn(array $blocks): Quote => new Quote($number, $blocks, $title);
+            return static fn(array $blocks): Quote => new Quote($number, $blocks, $title, $source?->url, $source?->name);
         }
 
         if ($tag === TagName::Note) {
@@ -234,6 +238,9 @@ final class BlockScanner
         if ($title === null) {
             throw new OireMarkException(ErrorId::MoreWithoutTitle, $number, 'The tag [more] needs a title.');
         }
+
+        // The title opens and closes the block, so it cannot contain another control.
+        $title = LinkRemover::remove($number, $title);
 
         return static fn(array $blocks): More => new More($number, $title, $blocks);
     }
@@ -282,11 +289,14 @@ final class BlockScanner
     private function addHeading(Line $line): void
     {
         $this->containers->checkNesting(LineKind::Heading, $line->number);
-        $heading = HeadingParser::parse($line);
+        $errors = new LineErrors($line->number);
+        $heading = HeadingParser::parse($line, $errors);
 
         if ($heading->customId !== null) {
-            $this->ids->reserveCustomId($heading->customId, $line->number);
+            $this->ids->reserveCustomId($heading->customId, $errors);
         }
+
+        $errors->throwFirst();
 
         if (PlainText::of($heading->content) === '') {
             $this->warnings->add(WarningId::EmptyHeading, $line->number, 'The heading has no text.');

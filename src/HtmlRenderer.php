@@ -6,6 +6,7 @@ namespace OireMark;
 
 use InvalidArgumentException;
 use OireMark\Internal\Characters;
+use OireMark\Internal\PlainText;
 use OireMark\Node\BlockNode;
 use OireMark\Node\Code;
 use OireMark\Node\CodeBlock;
@@ -18,11 +19,13 @@ use OireMark\Node\Emphasis;
 use OireMark\Node\Heading;
 use OireMark\Node\Highlight;
 use OireMark\Node\HorizontalRule;
+use OireMark\Node\Image;
 use OireMark\Node\InlineNode;
 use OireMark\Node\Inserted;
 use OireMark\Node\ItemList;
 use OireMark\Node\Keyboard;
 use OireMark\Node\LineBreak;
+use OireMark\Node\Link;
 use OireMark\Node\ListItem;
 use OireMark\Node\LongDefinition;
 use OireMark\Node\More;
@@ -180,11 +183,20 @@ final readonly class HtmlRenderer
 
     private function renderQuote(Quote $quote): string
     {
-        $html = $this->renderParent('blockquote', '', $quote->blocks);
+        $cite = $quote->url === null ? '' : ' cite="' . self::escape($quote->url) . '"';
+        $html = $this->renderParent('blockquote', $cite, $quote->blocks);
+        $author = $quote->author;
 
-        return $quote->author === null
-            ? $html
-            : "<figure class=\"quote\">\n{$html}\n" . $this->renderElement('figcaption', $quote->author) . "\n</figure>";
+        if ($author === null) {
+            return $html;
+        }
+
+        if ($quote->url !== null) {
+            // Browsers do not show the address in the attribute, so the author links to it as well.
+            $author = [new Link($quote->line, $author, $quote->url, isMention: PlainText::isMention($author))];
+        }
+
+        return "<figure class=\"quote\">\n{$html}\n" . $this->renderElement('figcaption', $author) . "\n</figure>";
     }
 
     private function renderNote(Note $note): string
@@ -234,6 +246,8 @@ final readonly class HtmlRenderer
             $inline instanceof Text => self::escape($inline->text),
             $inline instanceof LineBreak => "<br>\n",
             $inline instanceof Code => '<code>' . self::escape($inline->code) . '</code>',
+            $inline instanceof Link => $this->renderLink($inline),
+            $inline instanceof Image => $this->renderImage($inline),
             $inline instanceof Strong => $this->renderElement('strong', $inline->content),
             $inline instanceof Emphasis => $this->renderElement('em', $inline->content),
             $inline instanceof Underline => $this->renderElement('u', $inline->content),
@@ -245,6 +259,37 @@ final readonly class HtmlRenderer
             $inline instanceof Highlight => $this->renderElement('mark', $inline->content),
             default => throw new InvalidArgumentException(sprintf('There is no HTML for %s.', $inline::class)),
         };
+    }
+
+    /**
+     * Renders a link. If its name has no address, the output is what the author wrote.
+     */
+    private function renderLink(Link $link): string
+    {
+        $text = $this->renderInlines($link->content);
+
+        if ($link->url === null) {
+            return "[{$text}]:[" . self::escape($link->name ?? '') . ']';
+        }
+
+        return '<a href="' . self::escape($link->url) . '"' . ($link->isMention ? ' class="mention"' : '') . ">{$text}</a>";
+    }
+
+    /**
+     * Renders an image. If its name has no address, the output is what the author wrote.
+     */
+    private function renderImage(Image $image): string
+    {
+        if ($image->url === null) {
+            $size = (string) $image->width . ($image->height === null ? '' : "x{$image->height}");
+
+            return '![' . $this->renderInlines($image->content) . ']' . ($size === '' ? '' : "{{$size}}")
+                . ':[' . self::escape($image->name ?? '') . ']';
+        }
+
+        return '<img src="' . self::escape($image->url) . '" alt="' . self::escape($image->alt) . '"'
+            . ($image->width === null ? '' : " width=\"{$image->width}\"")
+            . ($image->height === null ? '' : " height=\"{$image->height}\"") . '>';
     }
 
     /**

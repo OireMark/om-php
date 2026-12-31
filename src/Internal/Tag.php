@@ -29,11 +29,27 @@ namespace OireMark\Internal;
 final readonly class Tag
 {
     /**
-     * @param int $argumentOffset Where the argument or the title starts. Without one, this is the closing bracket
+     * @param int         $argumentOffset Where the argument or the title starts. Without one, this is the closing
+     *                                    bracket
+     * @param string|null $address        What follows the colon after a [quote] with a source
      */
     public function __construct(
         public TagName $name,
         public bool $isClosing,
         public int $argumentOffset,
+        public ?string $address = null,
     ) {}
+
+    /**
+     * @param int $closing The offset of the closing bracket
+     */
+    public function hasArgument(int $closing): bool
+    {
+        return $this->argumentOffset < $closing;
+    }
+
+    public function withAddress(string $address): self
+    {
+        return new self($this->name, $this->isClosing, $this->argumentOffset, $address);
+    }
 }

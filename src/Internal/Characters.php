@@ -29,6 +29,13 @@ namespace OireMark\Internal;
 final class Characters
 {
     /**
+     * A pattern for one character with the Unicode property White_Space. It works on bytes, for long texts in which
+     * PCRE should not have to check the UTF-8 at every call.
+     */
+    public const string WHITESPACE = '(?:[\\x09-\\x0D\\x20]|\\xC2[\\x85\\xA0]|\\xE1\\x9A\\x80'
+        . '|\\xE2\\x80[\\x80-\\x8A\\xA8\\xA9\\xAF]|\\xE2\\x81\\x9F|\\xE3\\x80\\x80)';
+
+    /**
      * Returns the character that ends right before an offset, or an empty string at the start of the text.
      */
     public static function before(string $text, int $offset): string
