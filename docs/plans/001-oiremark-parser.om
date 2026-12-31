@@ -1,0 +1,333 @@
+[meta]
+lang: en
+title: Plan 001: OireMark parser for PHP
+author: André Polykanine
+task-label: Done
+[/meta]
+
+h1. OireMark parser for PHP
+
+[toc Contents]
+
+h2. Overview
+
+OireMark has a [specification]:[spec], a suite of [conformance tests]:[tests] and a [design guide]:[guide], but no parser. Nothing has ever run the tests, so nobody knows yet whether they are right.
+
+This plan builds the first parser: *OmPHP*, Composer package `oiremark/om-php`, namespace `OireMark`, licensed under Apache 2.0. It has two purposes:
+
+* to turn OireMark into HTML in PHP applications;
+* to prove the specification. Where the spec, the guide and the tests disagree or leave something open, the answer is found in `om-spec`, not guessed here.
+
+A second parser, OmSharp for .NET, comes later. It will be written from the spec alone, without looking at this code, so nothing here may become an unwritten rule.
+
+h2. Done when
+
+* [ ] Every case of the conformance suite in `spec/tests` passes, and the list of pending cases is empty
+* [ ] `parse` returns a document tree, `toHtml` returns the HTML with the warnings, and an invalid document throws an `OireMarkException` with the spec's error ID and the line
+* [ ] A profile or a custom set of features restricts what a document may use
+* [ ] Parsing time grows in proportion to the input, checked by tests with hostile input
+* [ ] OmPHP converts this plan to HTML without an error or a warning
+* [ ] Every disagreement found in the spec, the guide or the tests is settled in `om-spec`, and the submodule points to the commit that settles it
+* [ ] The README covers installation, both calls, profiles, options, errors and warnings
+* [ ] All validation commands pass, and CI is green on PHP 8.3, 8.4 and 8.5
+
+h2. Validation commands
+
+* install: `composer install`
+* test: `composer test` (PHPUnit, the conformance suite included)
+* code style and static analysis: `composer lint` (PHP CS Fixer, then Psalm)
+
+Without a local PHP or Composer, run them in Docker, for example `docker compose run --rm php composer test`.
+
+h2. Context
+
+* *What to follow:* the spec and the tests come first, then the guide. They are in the `spec` submodule: `spec/specs/v1.0.0.md`, `spec/tests` and `spec/docs/parser-design.md`. Read the guide in full before the first task.
+* *Model repository:* [app-attest]:[app-attest], in `C:/repos/Oire/app-attest`. Copy its `composer.json` layout, `ci.yml`, `release.yml`, Dependabot settings, `Dockerfile`, `compose.yaml`, `phpunit.xml.dist`, `psalm.xml.dist`, `.php-cs-fixer.dist.php`, license headers and code conventions.
+* *PHP:* 8.3 and later, with the `mbstring` and `intl` extensions. `intl` is needed for `Normalizer`, which generated IDs depend on. There are no other runtime dependencies.
+* *Code style:* `oire/php-code-style` turns `substr` and `strlen` into `mb_substr` and `mb_strlen` without an encoding. On UTF-8 text these walk through the string on every call, which makes a parser slow on long lines. Work with byte offsets, and always pass `'8bit'`.
+* *Comparing HTML:* PHP 8.3 has no HTML5 parser of its own, so the tests use `masterminds/html5` as a development dependency.
+
+h2. Development approach
+
+* One task at a time. The validation commands pass before the next task starts.
+* `tests/pending-cases.txt` lists the IDs of the conformance cases that don't pass yet. The suite fails if a case that is not listed fails, if a listed case passes, or if a listed ID doesn't exist. So each task must shorten the list, and nothing can be skipped in silence.
+* A conformance case is never changed here, and the code never bends to a case that looks wrong. Record the disagreement under "Findings for the spec" below, settle it in `om-spec`, then update the submodule.
+* Names follow the guide: `OireMarkParser`, `OireMarkProfile`, `OireMarkFeature`, `HtmlRenderer`, and the node names in its data model.
+* Classes are final, and nodes are readonly. Public classes carry `@psalm-api`, and everything in `src/Internal` is `@internal`.
+* The parser keeps no state between calls.
+* The conformance suite covers the language. Unit tests cover what it can't: the public API, limits, and speed.
+* When the scope changes, update this plan.
+
+h2. Implementation steps
+
+h3. Task 1: Set up the project
+
+h4. Files
+
+* Create: `composer.json`, `composer.lock`, `phpunit.xml.dist`, `psalm.xml.dist`, `.php-cs-fixer.dist.php`, `Dockerfile`, `compose.yaml`
+* Create: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/dependabot.yml`, `.github/release.yml`
+* Create: `CLAUDE.md`, `CHANGELOG.md`
+
+h4. Steps
+
+* [ ] Adapt the files from app-attest: package `oiremark/om-php`, namespace `OireMark`, extensions `mbstring` and `intl`
+* [ ] Let CI check out the submodule, and let Dependabot watch Composer, GitHub Actions and Git submodules
+* [ ] Add a step to CI that installs the Composer archive without development dependencies and converts a short document
+* [ ] Write `CLAUDE.md` with the commands, the structure, and the rules from "Development approach"
+* [ ] Validation commands pass with one trivial test
+
+h3. Task 2: Run the conformance suite
+
+h4. Files
+
+* Create: `tests/ConformanceTest.php`, `tests/pending-cases.txt`
+* Create: `tests/Support/CaseReader.php`, `tests/Support/ConformanceCase.php`, `tests/Support/HtmlComparer.php`, with tests for the reader and the comparer
+
+h4. Steps
+
+* [ ] Read the cases as `spec/tests/README.md` describes: options, input as text or hexadecimal bytes, expected HTML or error, warnings
+* [ ] Check that the number of cases found equals the number of level-3 headings with an ID, so that a mistake in the reader can't lose cases
+* [ ] Compare HTML as trees by the README's rules, with exact text inside `<pre>`
+* [ ] Test the comparer itself: equal and different attributes, whitespace with and without a line break, `&nbsp;`
+* [ ] List all cases as pending
+
+h3. Task 3: Convert plain paragraphs
+
+h4. Files
+
+* Create: `src/OireMarkParser.php`, `src/OireMarkProfile.php`, `src/OireMarkFeature.php`, `src/OireMarkResult.php`, `src/OireMarkWarning.php`, `src/HtmlRenderer.php`
+* Create: `src/Exception/OireMarkException.php`, `src/ErrorId.php`, `src/WarningId.php`
+* Create: `src/Node/Document.php`, `Paragraph.php`, `Text.php`, `LineBreak.php`, and `src/Internal/Decoder.php`, `LineReader.php`, `BlockScanner.php`
+
+h4. Steps
+
+* [ ] Decode the input: byte order mark, invalid UTF-8 with the right line, and LF, CR and CRLF line ends
+* [ ] Define `ErrorId` and `WarningId` as enums whose values are the spec's IDs, with a test that compares them with the tables in the spec
+* [ ] Build paragraphs and line breaks, and render them with everything escaped
+* [ ] Remove the cases that pass from `00-introduction`, `02-whitespace` and `04-paragraphs` from the pending list
+* [ ] Unit tests for the public API: tree, HTML, warnings, exception
+
+h3. Task 4: Parse inline formatting
+
+h4. Files
+
+* Create: `src/Internal/InlineParser.php` and the inline nodes for formatting and code
+* Modify: `src/HtmlRenderer.php`
+
+h4. Steps
+
+* [ ] Code spans, then escapes, in the order of the spec's pairing algorithm
+* [ ] Formatting markers with one pass and a stack, boundary rules for all scripts included
+* [ ] `05-inline` and `06-escaping` pass, except cases that need later tasks
+* [ ] Test that a line of many thousand unpaired markers is parsed in proportional time
+
+h3. Task 5: Parse headings and give them IDs
+
+h4. Files
+
+* Create: `src/Node/Heading.php`, `src/Internal/LineClassifier.php`, `src/Internal/Slugger.php`, `src/Internal/IdAssigner.php`
+
+h4. Steps
+
+* [ ] Classify lines in the guide's order, with any number of spaces or tabs after a marker
+* [ ] Generate IDs from the inline tree, reserve custom IDs first, and add suffixes
+* [ ] Settle the lowercasing question under "Findings for the spec" before writing the slug code
+* [ ] `03-headings` passes, except cases that need links, images or footnotes
+
+h3. Task 6: Parse containers and simple blocks
+
+h4. Files
+
+* Create: the nodes for quotes, short quotes, notes, `[more]`, code blocks and horizontal rules
+* Create: `src/Internal/Container.php`
+* Modify: `src/Internal/BlockScanner.php`
+
+h4. Steps
+
+* [ ] Open and close containers with a stack, and check nesting against the allow-lists
+* [ ] Code blocks in both forms, and comments
+* [ ] Report each error on the line where it becomes certain, as the guide's table says
+* [ ] Limit nesting to 16 levels
+* [ ] `10-code`, `12-quotes`, `13-more`, `14-notes`, `19-hr`, `20-comments` and `21-nesting` pass, except cases that need later tasks
+
+h3. Task 7: Parse lists and task items
+
+h4. Files
+
+* Create: `src/Node/ItemList.php` (`List` is a reserved word in PHP), `src/Node/ListItem.php`, `src/Internal/ListBuilder.php`
+
+h4. Steps
+
+* [ ] Marker paths, explicit numbers, style hints and nesting
+* [ ] Task boxes, and the checkbox name from the document, the configuration or the symbol
+* [ ] `09-lists` passes
+* [ ] Unit test for the `taskLabel` option, an empty value included
+
+h3. Task 8: Parse definition lists
+
+h4. Files
+
+* Create: `src/Node/DefinitionList.php` and its entries, `src/Internal/DefinitionBuilder.php`
+
+h4. Steps
+
+* [ ] Short and long form, and grouping into one list
+* [ ] A term without a definition, and a definition without a term
+* [ ] `15-definitions` passes
+
+h3. Task 9: Parse links and images
+
+h4. Files
+
+* Create: `src/Node/Link.php`, `src/Node/Image.php`, `src/Internal/UrlReader.php`
+* Modify: `src/Internal/InlineParser.php`
+
+h4. Steps
+
+* [ ] Where a URL ends, how it is normalized, and unsafe schemes
+* [ ] Self-links, mentions, images with sizes, and linked images
+* [ ] The errors for links inside links, and tag names as link text
+* [ ] `07-links` and `08-images` pass, except cases with named addresses or footnotes
+
+h3. Task 10: Parse named addresses
+
+h4. Files
+
+* Create: `src/Internal/LinksBlock.php`, `src/Internal/Resolver.php`
+
+h4. Steps
+
+* [ ] Read the `[links]` block and check its addresses on their own lines
+* [ ] Resolve names in links, images and quote sources, and turn undefined ones back into text
+* [ ] The remaining cases of `07-links` pass, except those with footnotes
+
+h3. Task 11: Parse tables
+
+h4. Files
+
+* Create: `src/Node/Table.php`, `src/Node/TableRow.php`, `src/Node/TableCell.php`, `src/Internal/TableBuilder.php`
+
+h4. Steps
+
+* [ ] Split rows into cells, with pipes in code spans and escaped pipes left alone
+* [ ] Header rows, row headers, empty header cells and alignment
+* [ ] The grid with spans, and its two errors
+* [ ] Captions
+* [ ] `11-tables` passes
+
+h3. Task 12: Read the metadata and apply profiles
+
+h4. Files
+
+* Create: `src/Internal/MetaReader.php`
+* Modify: `src/OireMarkParser.php`, `src/Internal/BlockScanner.php`
+
+h4. Steps
+
+* [ ] Read `[meta]` before the profile applies, and warn about unknown keys
+* [ ] Combine the parser's features with the document's profile, so that the document can only narrow them
+* [ ] The `inline` profile: one line, no paragraph around it
+* [ ] `01-meta` and `23-profiles` pass, except cases that need later tasks
+* [ ] Unit tests for custom sets of features
+
+h3. Task 13: Parse language spans and blocks
+
+h4. Files
+
+* Create: `src/Node/LangSpan.php`, `src/Node/LangBlock.php`, `src/Internal/TextDirection.php`
+
+h4. Steps
+
+* [ ] Tell spans from blocks, and leave unclosed spans as text
+* [ ] Derive the direction from the script and language lists, compared with the surrounding text
+* [ ] `17-lang` and the remaining cases of `02-whitespace` pass
+
+h3. Task 14: Parse footnotes
+
+h4. Files
+
+* Create: `src/Node/FootnoteReference.php`, `src/Node/FootnoteDefinition.php`
+* Modify: `src/Internal/Resolver.php`, `src/Internal/IdAssigner.php`
+
+h4. Steps
+
+* [ ] References, definitions, back links and their IDs
+* [ ] Undefined, unused and duplicate footnotes as warnings
+* [ ] The order of the `[fn]` and `[links]` blocks at the end of the document
+* [ ] `16-footnotes` and all remaining footnote cases in other files pass
+
+h3. Task 15: Build the table of contents
+
+h4. Files
+
+* Create: `src/Node/TableOfContents.php`, `src/Internal/ContentsBuilder.php`
+
+h4. Steps
+
+* [ ] The default levels without the title, ranges, and nesting
+* [ ] Entry text without links and footnote references
+* [ ] `18-toc` passes
+
+h3. Task 16: Finish the suite and test the limits
+
+h4. Steps
+
+* [ ] `22-parsing` passes, and `tests/pending-cases.txt` is empty
+* [ ] Tests with long hostile input: brackets, backticks, markers, table cells, deep nesting
+* [ ] No input raises a PHP warning or anything but an `OireMarkException`; test it with random mixtures of OireMark syntax
+* [ ] Convert this plan in a test, and expect no error and no warning
+
+h3. Task 17: Write the documentation
+
+h4. Steps
+
+* [ ] README: installation, first example, profiles, options, errors, warnings, and the tree
+* [ ] README: which commit of the spec this version passes, and that the size of the input is for the application to limit
+* [ ] `CLAUDE.md`: what the next person needs to know
+* [ ] `CHANGELOG.md`: the first version
+
+h2. Technical details
+
+h3. Public API
+
+[code php]
+use OireMark\OireMarkParser;
+use OireMark\OireMarkProfile;
+
+$parser = new OireMarkParser(profile: OireMarkProfile::Basic, taskLabel: 'Done');
+$result = $parser->toHtml($source);
+
+echo $result->html;
+
+foreach ($result->warnings as $warning) {
+    echo $warning->id->value, ' on line ', $warning->line, PHP_EOL;
+}
+[/code]
+
+The constructor also takes `features`, a list of `OireMarkFeature` cases to use instead of a profile, and `backLinkSymbol`. Giving both a profile and features is an `InvalidArgumentException`.
+
+h3. Left out on purpose
+
+The spec allows typographic replacements and opening links in a new window as options that are off by default. This version offers neither.
+
+h2. Findings for the spec
+
+Record every disagreement here, with the case or the section it concerns, and how it was settled.
+
+* [ ] *Lowercasing in generated IDs (Section 3).* The spec asks for "the default Unicode mapping", but languages differ. For the heading `ΟΔΟΣ`, PHP 8.3 and JavaScript give `οδος`, and .NET gives `οδοσ`. For `İ`, PHP and JavaScript give two characters, and .NET leaves the letter as it is. Suggested rule: map each character on its own with Unicode's simple lowercase mapping, which gives `οδοσ` and `i`. In PHP that is `MB_CASE_LOWER_SIMPLE`.
+
+h2. After this plan
+
+These need a person or another repository:
+
+* Listen to the HTML in JAWS and NVDA: task checkboxes, table captions, grouped headers, footnotes, and Hebrew inside English text.
+* Register the package on Packagist, and tag the first version.
+* Set the repository's topics.
+* Start OmSharp from the spec alone.
+
+[links]
+spec: https://github.com/OireMark/om-spec/blob/master/specs/v1.0.0.md
+tests: https://github.com/OireMark/om-spec/tree/master/tests
+guide: https://github.com/OireMark/om-spec/blob/master/docs/parser-design.md
+app-attest: https://github.com/Oire/app-attest
+[/links]
