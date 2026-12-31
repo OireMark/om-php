@@ -1,0 +1,86 @@
+{
+    "name": "oiremark/om-php",
+    "description": "OmPHP, a parser for the OireMark markup language in PHP",
+    "type": "library",
+    "keywords": [
+        "oiremark",
+        "markup",
+        "parser",
+        "html",
+        "accessibility"
+    ],
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/Oire/php-code-style"
+        }
+    ],
+    "require": {
+        "php": ">=8.4",
+        "ext-intl": "*",
+        "ext-mbstring": "*"
+    },
+    "require-dev": {
+        "ext-dom": "*",
+        "friendsofphp/php-cs-fixer": "*",
+        "oire/php-code-style": "dev-master",
+        "phpunit/phpunit": "*",
+        "psalm/plugin-phpunit": "*",
+        "vimeo/psalm": "dev-master"
+    },
+    "license": "Apache-2.0",
+    "authors": [
+        {
+            "name": "André Polykanine",
+            "email": "ap@oire.me",
+            "homepage": "https://oire.org/",
+            "role": "developer"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/OireMark/om-php/issues",
+        "source": "https://github.com/OireMark/om-php"
+    },
+    "autoload": {
+        "psr-4": {
+            "OireMark\\": "src"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "OireMark\\Tests\\": "tests"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "cs": "php-cs-fixer fix --dry-run --diff",
+        "psalm": "psalm --no-cache",
+        "lint": [
+            "@cs",
+            "@psalm"
+        ]
+    },
+    "config": {
+        "platform": {
+            "php": "8.4.1"
+        },
+        "sort-packages": true,
+        "preferred-install": {
+            "*": "dist"
+        }
+    },
+    "funding": [
+        {
+            "type": "github",
+            "url": "https://github.com/sponsors/Oire"
+        },
+        {
+            "type": "Ko-fi",
+            "url": "https://ko-fi.com/oire"
+        },
+        {
+            "type": "paypal",
+            "url": "https://www.paypal.com/donate/?hosted_button_id=D9GB6MGF8BHH8"
+        }
+    ]
+}

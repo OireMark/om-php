@@ -1,0 +1,38 @@
+version: 2
+updates:
+  - package-ecosystem: composer
+    directory: "/"
+    schedule:
+      interval: daily
+      time: "04:00"
+      timezone: "Europe/Berlin"
+    open-pull-requests-limit: 10
+    pull-request-branch-name:
+      separator: "-"
+    assignees:
+      - "Menelion"
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: daily
+      time: "04:00"
+      timezone: "Europe/Berlin"
+    open-pull-requests-limit: 10
+    pull-request-branch-name:
+      separator: "-"
+    assignees:
+      - "Menelion"
+
+  # The specification and its conformance tests, in spec/
+  - package-ecosystem: gitsubmodule
+    directory: "/"
+    schedule:
+      interval: daily
+      time: "04:00"
+      timezone: "Europe/Berlin"
+    open-pull-requests-limit: 10
+    pull-request-branch-name:
+      separator: "-"
+    assignees:
+      - "Menelion"

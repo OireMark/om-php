@@ -72,12 +72,12 @@ h4. Files
 
 h4. Steps
 
-* [ ] Adapt the files from app-attest: package `oiremark/om-php`, namespace `OireMark`, extensions `mbstring` and `intl`
-* [ ] Test on PHP 8.4, 8.5 and 8.6 in CI, without the code style check on 8.6
-* [ ] Let CI check out the submodule, and let Dependabot watch Composer, GitHub Actions and Git submodules
-* [ ] Add a step to CI that installs the Composer archive without development dependencies and converts a short document
-* [ ] Write `CLAUDE.md` with the commands, the structure, and the rules from "Development approach"
-* [ ] Validation commands pass with one trivial test
+* [x] Adapt the files from app-attest: package `oiremark/om-php`, namespace `OireMark`, extensions `mbstring` and `intl`
+* [x] Test on PHP 8.4, 8.5 and 8.6 in CI, without the code style check on 8.6
+* [x] Let CI check out the submodule, and let Dependabot watch Composer, GitHub Actions and Git submodules
+* [x] Add a step to CI that installs the Composer archive without development dependencies and uses it (`tests/verify-package.php`)
+* [x] Write `CLAUDE.md` with the commands, the structure, and the rules from "Development approach"
+* [x] Validation commands pass with one trivial test
 
 h3. Task 2: Run the conformance suite
 
@@ -109,6 +109,7 @@ h4. Steps
 * [ ] Build paragraphs and line breaks, and render them with everything escaped
 * [ ] Remove the cases that pass from `00-introduction`, `02-whitespace` and `04-paragraphs` from the pending list
 * [ ] Unit tests for the public API: tree, HTML, warnings, exception
+* [ ] Let `tests/verify-package.php` convert a short document
 
 h3. Task 4: Parse inline formatting
 
