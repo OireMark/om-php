@@ -270,15 +270,15 @@ h3. Task 14: Parse footnotes
 
 h4. Files
 
-* Create: `src/Node/FootnoteReference.php`, `src/Node/FootnoteDefinition.php`
-* Modify: `src/Internal/Resolver.php`, `src/Internal/IdAssigner.php`
+* Create: `src/Node/FootnoteReference.php`, `src/Node/FootnoteDefinition.php`, `src/Internal/FootnotesBlock.php`, `FootnoteMatcher.php`, `InlineSearch.php`, and `tests/FootnoteTest.php`
+* Modify: `src/Internal/Resolver.php`, `IdAssigner.php`, `BlockScanner.php`, `InlineTokenizer.php`, `Line.php`, `LinksBlock.php`, `LinkBuilder.php`, `ListMarker.php`, `PlainText.php`, `src/Node/Document.php`, `src/OireMarkParser.php`, `src/HtmlRenderer.php`
 
 h4. Steps
 
-* [ ] References, definitions, back links and their IDs
-* [ ] Undefined, unused and duplicate footnotes as warnings
-* [ ] The order of the `[fn]` and `[links]` blocks at the end of the document
-* [ ] `16-footnotes` and all remaining footnote cases in other files pass
+* [x] References, definitions, back links and their IDs
+* [x] Undefined, unused and duplicate footnotes as warnings
+* [x] The order of the `[fn]` and `[links]` blocks at the end of the document
+* [x] `16-footnotes` and all remaining footnote cases in other files pass, except `toc-footnote` and `toc-footnote-undefined`, which need the table of contents
 
 h3. Task 15: Build the table of contents
 
@@ -425,6 +425,13 @@ Record every disagreement here, with the case or the section it concerns, and ho
 * [ ] *Language spans in an alt text (Section 8, "Basic Image").* Alt text is plain text without formatting markers, and it is open whether the tags of a language span stay in it. An attribute cannot name the language of a part of it. No case covers this. Suggested rule: the tags are removed and their text is kept, as with formatting markers. The parser here works that way.
 * [ ] *A language span without text (Section 17).* It is open what `[lang fr][/lang]` gives. Markers need content, but nothing is said about spans. No case covers this. Suggested rule: it is an empty span, as empty blocks are valid too. The parser here works that way.
 * [ ] *`[lang]` without a code where language spans are not allowed (Section 22, "Errors").* With a custom set of features without language spans, it is open whether `a [lang] b` is a `lang-without-code` or a `feature-not-in-profile` error. No case covers this. Suggested rule: `feature-not-in-profile`, which the table lists first, as for a `[def]` without a term. The parser here works that way.
+* [ ] *Lines in `[fn]` that are not footnotes (Section 16, "Rules"; Section 22, "Errors").* Any line of another form is an `invalid-nesting` error. As in `[links]`, that comes before `block-tag-mid-line` and `reserved-tag` in the table, so `[video]` and `Text [/fn]` give `invalid-nesting` there. It is also open whether `1.` without text and `1.1. text` have the form `N. text`. No case covers this. Suggested rule: they do not, so both are `invalid-nesting` errors. A line of the right form is checked like any other text, so `1. Text [/fn]` is a `block-tag-mid-line` error. The parser here works that way.
+* [ ] *What a footnote label may be (Section 16).* The spec sets no limit, and does not mention zero or leading zeros. No case covers this. Suggested rule: as for list numbers, at most nine digits, not counting leading zeros, which are left out. So `[fn01]` refers to footnote 1, and `1.` and `01.` are duplicates. Zero is allowed. A longer number in `[fn]` is an `invalid-nesting` error, and a longer reference is never defined, so it is a `footnote-undefined` warning and text. The parser here works that way.
+* [ ] *How references are numbered (Section 16; the guide, "IDs").* The guide numbers the IDs of references "in document order". But footnotes can refer to other footnotes, and are output in the order of their labels, and the author of a quote is output after its content. No case covers this. Suggested rule: the order of the source counts, so an author comes before the content of the quote, and references in `[fn]` are numbered in the order of its lines. The parser here works that way. The back link then leads to the reference that the author wrote first, which is not always the first one in the output.
+* [ ] *Which references count (Section 16, "Rules").* It is open whether a footnote is used if only another footnote, or the footnote itself, refers to it. It is also open what happens to references and named addresses in a definition that a later one with the same label replaces. No case covers this. Suggested rule: references in footnotes count like all others. A replaced definition is checked for errors, but nothing in it counts: it uses no footnote and no name, and gives no other warning. The parser here works that way.
+* [ ] *IDs of references without a footnote (Section 3, "Unique IDs"; the guide, "IDs").* The guide reserves `fnrefN` for each reference. A reference without a definition is output as text and has no ID, so by the spec it is open whether `h2. Fnref1` in a document with an undefined `[fn1]` gets the ID `fnref1` or `fnref1-2`. No case covers this. Suggested rule: keep the guide's, so that adding the footnote later does not change the ID of the heading, and say so in Section 3. The parser here works that way.
+* [ ] *A `[fn]` block without footnotes (Section 16; Section 21, "Empty Blocks").* Empty blocks "produce empty output", which for other blocks is an empty element. Here that would be a landmark with an empty list, which only disturbs users of screen readers. No case covers this. Suggested rule: no output, and the optional warning `empty-block`. The parser here works that way.
+* [ ] *A blank symbol for the back link (Section 16, "Footnote Block").* The symbol can be replaced, but it is open what an empty one does. The link would have no name. No case covers this. Suggested rule: as for the checkbox name, a blank symbol counts as not set. The parser here works that way.
 
 h2. After this plan
 

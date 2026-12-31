@@ -31,7 +31,7 @@ use UnexpectedValueException;
 /**
  * Keeps the IDs of one document unique (Section 3 of the spec, "Unique IDs"). Each assigner is used once.
  *
- * Fixed IDs are reserved during the scan. All others are generated after it, so a fixed ID wins wherever it is.
+ * Fixed IDs are reserved first. All others are generated after them, so a fixed ID wins wherever it is.
  *
  * @internal
  */
@@ -64,6 +64,16 @@ final class IdAssigner
         }
 
         $this->taken[$id] = true;
+    }
+
+    /**
+     * Reserves the IDs of footnotes and of the references to them. No custom ID can be the same.
+     *
+     * @param list<string> $ids
+     */
+    public function reserveFootnoteIds(array $ids): void
+    {
+        $this->taken += array_fill_keys($ids, true);
     }
 
     /**

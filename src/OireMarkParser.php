@@ -9,6 +9,8 @@ use InvalidArgumentException;
 use OireMark\Exception\OireMarkException;
 use OireMark\Internal\BlockScanner;
 use OireMark\Internal\FeatureSet;
+use OireMark\Internal\FootnoteMatcher;
+use OireMark\Internal\FootnotesBlock;
 use OireMark\Internal\IdAssigner;
 use OireMark\Internal\LineReader;
 use OireMark\Internal\LinksBlock;
@@ -62,10 +64,15 @@ final readonly class OireMarkParser
      * Without a task label, or with a blank one, tasks are named by a symbol that needs no translation. The value of
      * "task-label" in a document wins over the label given here.
      *
-     * @param OireMarkProfile|null                        $profile   What documents may use. By default, everything
-     * @param list<OireMarkFeature>|null                  $features  What to allow instead of the features of a profile
-     * @param (Closure(string, string|null): string)|null $slugger   By default, IDs are made as the spec says
-     * @param string|null                                 $taskLabel The name of the checkboxes of tasks in the HTML
+     * The link from a footnote back to the text is a symbol too, unless another text that is not blank is given.
+     *
+     * @param OireMarkProfile|null                        $profile        What documents may use. By default, everything
+     * @param list<OireMarkFeature>|null                  $features       What to allow instead of the features of a
+     *                                                                    profile
+     * @param (Closure(string, string|null): string)|null $slugger        By default, IDs are made as the spec says
+     * @param string|null                                 $taskLabel      The name of the checkboxes of tasks in the HTML
+     * @param string|null                                 $backLinkSymbol The text of the links from footnotes back to
+     *                                                                    the text
      *
      * @throws InvalidArgumentException If both a profile and features are given
      */
@@ -74,6 +81,7 @@ final readonly class OireMarkParser
         ?array $features = null,
         ?Closure $slugger = null,
         ?string $taskLabel = null,
+        ?string $backLinkSymbol = null,
     ) {
         if ($profile !== null && $features !== null) {
             throw new InvalidArgumentException('Give the parser a profile or a list of features, not both.');
@@ -81,7 +89,7 @@ final readonly class OireMarkParser
 
         $this->features = new FeatureSet($features ?? ($profile ?? OireMarkProfile::Full)->features());
         $this->slugger = new Slugger($slugger);
-        $this->renderer = new HtmlRenderer($taskLabel);
+        $this->renderer = new HtmlRenderer($taskLabel, $backLinkSymbol);
     }
 
     /**
@@ -97,13 +105,24 @@ final readonly class OireMarkParser
         $ids = new IdAssigner($this->slugger);
         $warnings = new WarningCollector();
         $links = new LinksBlock($warnings);
+        $footnotes = new FootnotesBlock($warnings);
         $meta = new MetaReader($this->features, $warnings);
-        $blocks = (new BlockScanner($meta, $ids, $links, $warnings))->scan(LineReader::read($input));
-        $blocks = $ids->assign($blocks, $meta->language());
-        $definitions = $links->definitions();
-        $blocks = (new Resolver($definitions, $warnings))->resolve($blocks);
+        $blocks = (new BlockScanner($meta, $ids, $links, $footnotes, $warnings))->scan(LineReader::read($input));
 
-        return new Document($blocks, $meta->features()->features, $warnings->all(), $meta->values(), $definitions);
+        // The IDs of footnotes are fixed, so they have to be known before any other ID is generated.
+        $matcher = new FootnoteMatcher($footnotes->definitions(), $warnings);
+        $resolver = new Resolver($links->definitions(), $matcher, $warnings);
+        [$blocks, $definitions] = $resolver->resolve($blocks, $footnotes->definitions());
+        $ids->reserveFootnoteIds($matcher->ids());
+
+        return new Document(
+            $ids->assign($blocks, $meta->language()),
+            $meta->features()->features,
+            $warnings->all(),
+            $meta->values(),
+            $links->definitions(),
+            $definitions,
+        );
     }
 
     /**

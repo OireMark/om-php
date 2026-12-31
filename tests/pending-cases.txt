@@ -1,34 +1,5 @@
 # Conformance cases that do not pass yet, one ID per line. ConformanceTest fails if a listed case
 # passes, if a case that is not listed fails, or if an ID does not exist or is listed twice.
-headings-footnote-reserved
-headings-slug-footnote
-headings-slug-footnote-undefined
-links-nested-more-title
-links-url-ends-at-footnote
-links-named-footnote
-links-named-after-footnotes
-links-named-before-footnotes
-links-tag-name-footnote
-lists-task-footnote
-footnotes-basic
-footnotes-repeated
-footnotes-out-of-order
-footnotes-label-order
-footnotes-label-gap
-footnotes-id-reserved
-footnotes-blank-lines
-footnotes-invalid-line
-footnotes-hash-marker
-footnotes-formatted-content
-footnotes-code-content
-footnotes-backlink-option
-footnotes-undefined
-footnotes-undefined-no-block
-footnotes-unused
-footnotes-duplicate
-footnotes-comment-after
-footnotes-content-after
-footnotes-second-block
 toc-basic
 toc-title-heading
 toc-several-h1

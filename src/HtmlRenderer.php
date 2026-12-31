@@ -18,6 +18,8 @@ use OireMark\Node\Deleted;
 use OireMark\Node\Direction;
 use OireMark\Node\Document;
 use OireMark\Node\Emphasis;
+use OireMark\Node\FootnoteDefinition;
+use OireMark\Node\FootnoteReference;
 use OireMark\Node\HeaderScope;
 use OireMark\Node\Heading;
 use OireMark\Node\Highlight;
@@ -76,15 +78,22 @@ use OireMark\Node\Underline;
 final readonly class HtmlRenderer
 {
     private const string DEFAULT_TASK_LABEL = '📝';
+    private const string DEFAULT_BACK_LINK_SYMBOL = '↩';
     private string $taskLabel;
+    private string $backLinkSymbol;
 
     /**
-     * @param string|null $taskLabel The name of the checkboxes of tasks, for documents that do not set one. The
-     *                               default is a symbol, because it needs no translation. A blank name counts as none
+     * The defaults are symbols, because those need no translation. A blank text counts as none.
+     *
+     * @param string|null $taskLabel      The name of the checkboxes of tasks, for documents that do not set one
+     * @param string|null $backLinkSymbol The text of the links from footnotes back to the text
      */
-    public function __construct(?string $taskLabel = null)
+    public function __construct(?string $taskLabel = null, ?string $backLinkSymbol = null)
     {
         $this->taskLabel = $taskLabel === null || Characters::isBlank($taskLabel) ? self::DEFAULT_TASK_LABEL : $taskLabel;
+        $this->backLinkSymbol = $backLinkSymbol === null || Characters::isBlank($backLinkSymbol)
+            ? self::DEFAULT_BACK_LINK_SYMBOL
+            : $backLinkSymbol;
     }
 
     /**
@@ -94,10 +103,13 @@ final readonly class HtmlRenderer
     public function render(Document $document): string
     {
         $taskLabel = $document->meta['task-label'] ?? '';
-        $renderer = Characters::isBlank($taskLabel) ? $this : new self($taskLabel);
+        $renderer = Characters::isBlank($taskLabel) ? $this : new self($taskLabel, $this->backLinkSymbol);
 
         if (in_array(OireMarkFeature::Paragraphs, $document->features, true)) {
-            return $renderer->renderBlocks($document->blocks);
+            return self::joinParts([
+                $renderer->renderBlocks($document->blocks),
+                $renderer->renderFootnotes($document->footnotes),
+            ]);
         }
 
         return implode("\n", array_map(
@@ -106,6 +118,39 @@ final readonly class HtmlRenderer
                 : $renderer->renderBlock($block),
             $document->blocks,
         ));
+    }
+
+    /**
+     * Renders the footnotes, or nothing if there are none.
+     *
+     * @param list<FootnoteDefinition> $footnotes
+     */
+    private function renderFootnotes(array $footnotes): string
+    {
+        if ($footnotes === []) {
+            return '';
+        }
+
+        $items = [];
+        $next = 1;
+
+        foreach ($footnotes as $footnote) {
+            // The number that readers see has to be the one in the reference.
+            $value = $footnote->label === $next ? '' : " value=\"{$footnote->label}\"";
+            $next = $footnote->label + 1;
+            $items[] = "<li id=\"{$footnote->id()}\"{$value}>" . $this->renderInlines($footnote->content)
+                . $this->renderBackLink($footnote) . '</li>';
+        }
+
+        return "<section class=\"footnotes\" role=\"doc-endnotes\">\n<ol>\n" . implode("\n", $items) . "\n</ol>\n</section>";
+    }
+
+    private function renderBackLink(FootnoteDefinition $footnote): string
+    {
+        return $footnote->backLinkId === null
+            ? ''
+            : ' <a href="#' . self::escape($footnote->backLinkId) . '" role="doc-backlink">'
+                . self::escape($this->backLinkSymbol) . '</a>';
     }
 
     /**
@@ -210,13 +255,13 @@ final readonly class HtmlRenderer
 
     private function renderTable(Table $table): string
     {
-        $parts = array_filter([
+        $parts = self::joinParts([
             $table->caption === null ? '' : $this->renderElement('caption', $table->caption),
             $this->renderRows('thead', array_slice($table->rows, 0, $table->headerRows)),
             $this->renderRows('tbody', array_slice($table->rows, $table->headerRows)),
-        ], static fn(string $part): bool => $part !== '');
+        ]);
 
-        return "<table>\n" . implode("\n", $parts) . "\n</table>";
+        return "<table>\n{$parts}\n</table>";
     }
 
     /**
@@ -304,10 +349,20 @@ final readonly class HtmlRenderer
      */
     private function renderParent(string $name, string $attributes, array $blocks, string $title = ''): string
     {
-        $parts = array_filter([$title, $this->renderBlocks($blocks)], static fn(string $part): bool => $part !== '');
-        $content = $parts === [] ? '' : "\n" . implode("\n", $parts) . "\n";
+        $parts = self::joinParts([$title, $this->renderBlocks($blocks)]);
+        $content = $parts === '' ? '' : "\n{$parts}\n";
 
         return "<{$name}{$attributes}>{$content}</{$name}>";
+    }
+
+    /**
+     * Puts pieces of HTML on lines of their own, without those that are empty.
+     *
+     * @param list<string> $parts
+     */
+    private static function joinParts(array $parts): string
+    {
+        return implode("\n", array_filter($parts, static fn(string $part): bool => $part !== ''));
     }
 
     /**
@@ -326,6 +381,7 @@ final readonly class HtmlRenderer
             $inline instanceof Code => '<code>' . self::escape($inline->code) . '</code>',
             $inline instanceof Link => $this->renderLink($inline),
             $inline instanceof Image => $this->renderImage($inline),
+            $inline instanceof FootnoteReference => self::renderFootnoteReference($inline),
             $inline instanceof Strong => $this->renderElement('strong', $inline->content),
             $inline instanceof Emphasis => $this->renderElement('em', $inline->content),
             $inline instanceof Underline => $this->renderElement('u', $inline->content),
@@ -373,6 +429,19 @@ final readonly class HtmlRenderer
         return '<img src="' . self::escape($image->url) . '" alt="' . self::escape($image->alt) . '"'
             . ($image->width === null ? '' : " width=\"{$image->width}\"")
             . ($image->height === null ? '' : " height=\"{$image->height}\"") . '>';
+    }
+
+    /**
+     * Renders a reference to a footnote. If there is no such footnote, the output is what the author wrote.
+     */
+    private static function renderFootnoteReference(FootnoteReference $reference): string
+    {
+        if ($reference->label === null || $reference->id === null) {
+            return self::escape($reference->source);
+        }
+
+        return "<sup><a href=\"#fn{$reference->label}\" id=\"" . self::escape($reference->id)
+            . "\" role=\"doc-noteref\">{$reference->label}</a></sup>";
     }
 
     /**

@@ -10,6 +10,8 @@ use OireMark\Node\BlockNode;
 use OireMark\Node\DefinitionEntry;
 use OireMark\Node\DefinitionList;
 use OireMark\Node\Document;
+use OireMark\Node\FootnoteDefinition;
+use OireMark\Node\FootnoteReference;
 use OireMark\Node\Heading;
 use OireMark\Node\InlineNode;
 use OireMark\Node\ItemList;
@@ -107,6 +109,22 @@ final class HtmlRendererTest extends TestCase
         self::assertSame(
             "<ol type=\"&quot;\">\n<li>a</li>\n</ol>",
             self::render(new ItemList(1, true, [new ListItem(1, [new Text(1, 'a')])], style: '"')),
+        );
+    }
+
+    public function testReferenceWithoutIdIsWrittenAsItWasTyped(): void
+    {
+        self::assertSame('<p>&lt;[fn1]</p>', self::render(new Paragraph(1, [new FootnoteReference(1, 1, '<[fn1]')])));
+    }
+
+    public function testFootnotesNeedNoOtherBlocks(): void
+    {
+        $document = new Document([], OireMarkFeature::cases(), footnotes: [new FootnoteDefinition(1, 1, [], '"')]);
+
+        self::assertSame(
+            "<section class=\"footnotes\" role=\"doc-endnotes\">\n<ol>\n"
+                . "<li id=\"fn1\"> <a href=\"#&quot;\" role=\"doc-backlink\">↩</a></li>\n</ol>\n</section>",
+            (new HtmlRenderer())->render($document),
         );
     }
 

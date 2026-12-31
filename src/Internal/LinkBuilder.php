@@ -6,7 +6,6 @@ namespace OireMark\Internal;
 
 use OireMark\ErrorId;
 use OireMark\Node\Image;
-use OireMark\Node\InlineContainerNode;
 use OireMark\Node\InlineNode;
 use OireMark\Node\Link;
 use OireMark\Node\Text;
@@ -89,20 +88,11 @@ final readonly class LinkBuilder
      */
     public function checkName(array $content): void
     {
-        if (self::hasImage($content) && Characters::isBlank(PlainText::of($content))) {
+        if (InlineSearch::contains($content, Image::class) && Characters::isBlank(PlainText::of($content))) {
             $this->errors->add(
                 ErrorId::UnnamedLinkedImage,
                 'The image in this link needs an alt text, because the link has no other text.',
             );
         }
-    }
-
-    /**
-     * @param list<InlineNode> $content
-     */
-    private static function hasImage(array $content): bool
-    {
-        return array_any($content, static fn(InlineNode $node): bool => $node instanceof Image
-            || ($node instanceof InlineContainerNode && self::hasImage($node->content)));
     }
 }

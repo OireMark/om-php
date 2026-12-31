@@ -6,6 +6,7 @@ namespace OireMark\Internal;
 
 use OireMark\ErrorId;
 use OireMark\Node\Code;
+use OireMark\Node\FootnoteReference;
 use OireMark\Node\InlineNode;
 use OireMark\Node\LangSpan;
 use OireMark\OireMarkFeature;
@@ -208,7 +209,7 @@ final class InlineTokenizer
     }
 
     /**
-     * Reads a reference such as [fn1]. Until footnotes are parsed, it is text.
+     * Reads a reference such as [fn1]. In an alt text it is only text.
      */
     private function readFootnoteReference(int $closing): void
     {
@@ -222,7 +223,11 @@ final class InlineTokenizer
             $this->features->check(OireMarkFeature::Footnotes, $this->errors);
         }
 
-        $this->addText($closing + 1 - $this->offset);
+        $source = $this->slice($this->offset, $closing + 1 - $this->offset);
+        $this->tokens[] = $outer === null
+            ? new FootnoteReference($this->errors->line, ListMarker::readNumber(mb_substr($source, 3, -1, '8bit')), $source)
+            : $source;
+        $this->offset = $closing + 1;
         $this->constructEnd = $this->offset;
     }
 

@@ -8,6 +8,7 @@ use Closure;
 use OireMark\ErrorId;
 use OireMark\Exception\OireMarkException;
 use OireMark\Node\BlockNode;
+use OireMark\Node\FootnoteReference;
 use OireMark\Node\HorizontalRule;
 use OireMark\Node\InlineNode;
 use OireMark\Node\LangBlock;
@@ -47,7 +48,6 @@ final class BlockScanner
 {
     /** The tags that belong to later tasks of the plan. Until then they are text where they may stand. */
     private const array LATER_TAGS = [
-        TagName::Footnotes,
         TagName::Contents,
     ];
     private readonly ContainerStack $containers;
@@ -72,6 +72,7 @@ final class BlockScanner
         private readonly MetaReader $meta,
         private readonly IdAssigner $ids,
         private readonly LinksBlock $links,
+        private readonly FootnotesBlock $footnotes,
         private readonly WarningCollector $warnings,
     ) {
         $this->containers = new ContainerStack($warnings);
@@ -115,18 +116,25 @@ final class BlockScanner
     }
 
     /**
-     * Scans a line of any block, or of the [links] block, or after it.
+     * Scans a line of any block, the blocks at the end of the document included, and checks what follows those.
      *
      * @throws OireMarkException
      */
     private function placeLine(Line $line): void
     {
-        if ($this->containers->isDirectlyIn(TagName::Links) && LinksBlock::isDefinition($line)) {
+        if ($this->containers->isDirectlyIn(TagName::Links) && $line->isEntry()) {
             $this->links->addLine($line);
 
             return;
         }
 
+        if ($this->containers->isDirectlyIn(TagName::Footnotes) && $line->isEntry()) {
+            $this->footnotes->addLine($line, $this->inline);
+
+            return;
+        }
+
+        $isAfterFootnotes = $this->footnotes->isClosed();
         $isAfterLinks = $this->links->isClosed();
 
         if ($this->leaf instanceof TableBuilder && $line->kind !== LineKind::TableRow) {
@@ -141,8 +149,16 @@ final class BlockScanner
             $this->isAtStart = false;
         }
 
-        // The spec lists this error last, so everything else that is wrong with the line has been reported by now.
-        if ($isAfterLinks && !LinksBlock::isAllowedAfter($line)) {
+        // The spec lists these errors last, so everything else that is wrong with the line has been reported by now.
+        if ($isAfterFootnotes && !$line->isAllowedAtEnd(TagName::Links)) {
+            throw new OireMarkException(
+                ErrorId::FootnoteBlockMisplaced,
+                $line->number,
+                'Only comments and the block [links] can follow the block [fn], which belongs at the end.',
+            );
+        }
+
+        if ($isAfterLinks && !$line->isAllowedAtEnd(TagName::Footnotes)) {
             throw new OireMarkException(
                 ErrorId::LinksBlockMisplaced,
                 $line->number,
@@ -265,7 +281,9 @@ final class BlockScanner
         } elseif ($tag->name === TagName::Code) {
             $this->openCode($tag->name, $line, '[/code]');
         } elseif ($tag->name === TagName::Links) {
-            $this->openLinks($line->number);
+            $this->openEndBlock($tag->name, $line->number, $this->links->close(...));
+        } elseif ($tag->name === TagName::Footnotes) {
+            $this->openEndBlock($tag->name, $line->number, $this->footnotes->close(...));
         } else {
             $this->openContainer($tag->name, $line);
         }
@@ -334,16 +352,18 @@ final class BlockScanner
     }
 
     /**
-     * Opens the [links] block. It stands only at the top level and does not count as a level of depth.
+     * Opens the [fn] or the [links] block. They stand only at the top level and do not count as a level of depth.
+     *
+     * @param Closure(int): void $close Gets the line of the opening tag at the end of the block
      *
      * @throws OireMarkException
      */
-    private function openLinks(int $line): void
+    private function openEndBlock(TagName $tag, int $line, Closure $close): void
     {
-        $this->checkBlock(TagName::Links, $line);
+        $this->checkBlock($tag, $line);
         $this->closeLeaf();
-        $this->containers->open(new Container(TagName::Links, $line, function() use ($line): null {
-            $this->links->close($line);
+        $this->containers->open(new Container($tag, $line, static function() use ($close, $line): null {
+            $close($line);
 
             return null;
         }));
@@ -455,6 +475,13 @@ final class BlockScanner
             ? null
             : $this->inline->collect($errors, $line->text, isLinkText: $address !== null, endsLine: false);
         $source = null;
+
+        if ($tag === TagName::More && $title !== null && InlineSearch::contains($title, FootnoteReference::class)) {
+            $errors->add(
+                ErrorId::NestedLink,
+                'The title of [more] cannot contain a footnote reference, because it opens and closes the block.',
+            );
+        }
 
         if ($address !== null) {
             // The source is a link in the HTML, so it takes more than the feature for quotes.

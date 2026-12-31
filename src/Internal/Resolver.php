@@ -10,6 +10,8 @@ use OireMark\Node\CodeBlock;
 use OireMark\Node\DefinitionEntry;
 use OireMark\Node\DefinitionList;
 use OireMark\Node\DefinitionTerm;
+use OireMark\Node\FootnoteDefinition;
+use OireMark\Node\FootnoteReference;
 use OireMark\Node\Heading;
 use OireMark\Node\HorizontalRule;
 use OireMark\Node\Image;
@@ -51,9 +53,10 @@ use OireMark\WarningId;
 
 /**
  * Gives the links, images and quotes of one document the addresses that their names stand for (Section 7 of the
- * spec, "Named Addresses"). Each resolver is used once.
+ * spec, "Named Addresses"), and matches the references to footnotes. Each resolver is used once.
  *
- * If a name is not defined, the node keeps it and has no address. The renderer then writes what the author typed.
+ * If a name or a footnote is not defined, the node stays without an address or an ID. The renderer then writes what the
+ * author typed.
  *
  * @internal
  */
@@ -68,21 +71,28 @@ final class Resolver
     /**
      * @param list<LinkDefinition> $definitions
      */
-    public function __construct(array $definitions, private readonly WarningCollector $warnings)
-    {
+    public function __construct(
+        array $definitions,
+        private readonly FootnoteMatcher $footnotes,
+        private readonly WarningCollector $warnings,
+    ) {
         $this->definitions = array_column($definitions, null, 'name');
     }
 
     /**
-     * Returns the whole document with its addresses, and warns about names that are not defined or not used.
+     * Returns the whole document with its addresses and footnotes, and warns about everything that is not defined or
+     * not used.
      *
-     * @param list<BlockNode> $blocks
+     * @param list<BlockNode>          $blocks
+     * @param list<FootnoteDefinition> $footnotes In the order of the document
      *
-     * @return list<BlockNode>
+     * @return array{list<BlockNode>, list<FootnoteDefinition>} The footnotes are in the order of their labels
      */
-    public function resolve(array $blocks): array
+    public function resolve(array $blocks, array $footnotes): array
     {
-        $resolved = $this->resolveBlocks($blocks);
+        // Footnotes stand at the end and can refer to others, so their references are numbered after all others.
+        $resolvedBlocks = $this->resolveBlocks($blocks);
+        $resolvedFootnotes = $this->footnotes->finish(array_map($this->resolveFootnote(...), $footnotes));
 
         foreach (array_diff_key($this->definitions, $this->used) as $definition) {
             $this->warnings->add(
@@ -92,7 +102,12 @@ final class Resolver
             );
         }
 
-        return $resolved;
+        return [$resolvedBlocks, $resolvedFootnotes];
+    }
+
+    private function resolveFootnote(FootnoteDefinition $footnote): FootnoteDefinition
+    {
+        return new FootnoteDefinition($footnote->line, $footnote->label, $this->resolveInlines($footnote->content));
     }
 
     /**
@@ -128,12 +143,7 @@ final class Resolver
                 array_map($this->resolveParagraph(...), $block->paragraphs),
             ),
             $block instanceof Quote => $this->resolveQuote($block),
-            $block instanceof Note => new Note(
-                $block->line,
-                $this->resolveBlocks($block->blocks),
-                $block->title === null ? null : $this->resolveInlines($block->title),
-                $block->id,
-            ),
+            $block instanceof Note => $this->resolveNote($block),
             $block instanceof More => new More(
                 $block->line,
                 // The title opens and closes the block, so it cannot contain another control.
@@ -197,19 +207,30 @@ final class Resolver
             : new TableCell($cell->line, $content, $cell->scope, $cell->alignment, $cell->columnSpan, $cell->rowSpan);
     }
 
+    private function resolveNote(Note $note): Note
+    {
+        // References are numbered in the order of the document, so the title has to come before the content.
+        $title = $note->title === null ? null : $this->resolveInlines($note->title);
+
+        return new Note($note->line, $this->resolveBlocks($note->blocks), $title, $note->id);
+    }
+
     private function resolveQuote(Quote $quote): Quote
     {
+        // The author stands in the opening tag, before the content.
+        $author = $quote->author === null ? null : $this->resolveInlines($quote->author);
+
         return new Quote(
             $quote->line,
             $this->resolveBlocks($quote->blocks),
-            $quote->author === null ? null : $this->resolveInlines($quote->author),
+            $author,
             $quote->url ?? $this->findUrl($quote->name, $quote->line),
             $quote->name,
         );
     }
 
     /**
-     * Returns the same array if there is no name in it, so that a long text is not copied for nothing.
+     * Returns the same array if there is nothing to resolve in it, so that a long text is not copied for nothing.
      *
      * @param list<InlineNode> $content
      *
@@ -232,6 +253,10 @@ final class Resolver
     {
         if ($node instanceof Image) {
             return $node->url === null ? $this->resolveImage($node) : $node;
+        }
+
+        if ($node instanceof FootnoteReference) {
+            return $this->footnotes->resolve($node);
         }
 
         if (!$node instanceof InlineContainerNode) {

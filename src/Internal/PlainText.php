@@ -6,6 +6,7 @@ namespace OireMark\Internal;
 
 use InvalidArgumentException;
 use OireMark\Node\Code;
+use OireMark\Node\FootnoteReference;
 use OireMark\Node\Image;
 use OireMark\Node\InlineContainerNode;
 use OireMark\Node\InlineNode;
@@ -61,6 +62,7 @@ final class PlainText
             $node instanceof Text => $node->text,
             $node instanceof Code => $node->code,
             $node instanceof Image => $node->alt,
+            $node instanceof FootnoteReference => '',
             $node instanceof InlineContainerNode => self::of($node->content),
             default => throw new InvalidArgumentException(sprintf('The text of %s is not defined.', $node::class)),
         };

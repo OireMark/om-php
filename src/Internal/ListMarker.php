@@ -79,6 +79,16 @@ final readonly class ListMarker
     }
 
     /**
+     * Returns the value of a written number, or null if it has too many digits.
+     *
+     * @param string $digits One or more digits
+     */
+    public static function readNumber(string $digits): ?int
+    {
+        return self::isNumber($digits) ? (int) $digits : null;
+    }
+
+    /**
      * Returns the level of the item, counted from 1.
      */
     public function depth(): int

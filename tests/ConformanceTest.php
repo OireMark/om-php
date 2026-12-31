@@ -103,7 +103,11 @@ final class ConformanceTest extends TestCase
     private static function convert(ConformanceCase $case): Outcome
     {
         try {
-            $result = (new OireMarkParser(profile: $case->profile, taskLabel: $case->taskLabel))->toHtml($case->input);
+            $result = (new OireMarkParser(
+                profile: $case->profile,
+                taskLabel: $case->taskLabel,
+                backLinkSymbol: $case->backLinkSymbol,
+            ))->toHtml($case->input);
         } catch (OireMarkException $exception) {
             return new Outcome(null, $exception->id->value . ' ' . $exception->documentLine);
         }

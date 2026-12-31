@@ -44,32 +44,6 @@ final class LinksBlock
     public function __construct(private readonly WarningCollector $warnings) {}
 
     /**
-     * Tells whether a line inside the block has to define a name. Blank lines, comments and closing tags do not. A
-     * [meta] has an error of its own, wherever it stands.
-     */
-    public static function isDefinition(Line $line): bool
-    {
-        $kind = $line->kind;
-
-        return $kind instanceof Tag
-            ? !in_array($kind->name, [TagName::Comment, TagName::Meta], true)
-                && (!$kind->isClosing || $kind->name->isReserved())
-            : $kind !== LineKind::Blank;
-    }
-
-    /**
-     * Tells whether a line may stand after the block, which belongs at the end of the document.
-     */
-    public static function isAllowedAfter(Line $line): bool
-    {
-        $kind = $line->kind;
-
-        return $kind instanceof Tag
-            ? $kind->name === TagName::Comment || $kind->name === TagName::Footnotes
-            : $kind === LineKind::Blank;
-    }
-
-    /**
      * @throws OireMarkException If the line does not define a new name with a valid address
      */
     public function addLine(Line $line): void

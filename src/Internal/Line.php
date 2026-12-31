@@ -43,6 +43,30 @@ final readonly class Line
     ) {}
 
     /**
+     * Tells whether the line has to be an entry if it stands directly in [fn] or [links]. Blank lines, comments and
+     * closing tags do not. A [meta] has an error of its own, wherever it stands.
+     */
+    public function isEntry(): bool
+    {
+        return $this->kind instanceof Tag
+            ? !in_array($this->kind->name, [TagName::Comment, TagName::Meta], true)
+                && (!$this->kind->isClosing || $this->kind->name->isReserved())
+            : $this->kind !== LineKind::Blank;
+    }
+
+    /**
+     * Tells whether the line may follow [fn] or [links], which belong at the end of the document.
+     *
+     * @param TagName $other The other one of the two blocks
+     */
+    public function isAllowedAtEnd(TagName $other): bool
+    {
+        return $this->kind instanceof Tag
+            ? $this->kind->name === TagName::Comment || $this->kind->name === $other
+            : $this->kind === LineKind::Blank;
+    }
+
+    /**
      * Returns the line as text, for a marker that has no meaning where it stands.
      */
     public function asText(): self
