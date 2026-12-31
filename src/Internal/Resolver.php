@@ -31,6 +31,7 @@ use OireMark\Node\ShortDefinition;
 use OireMark\Node\ShortQuote;
 use OireMark\Node\Table;
 use OireMark\Node\TableCell;
+use OireMark\Node\TableOfContents;
 use OireMark\Node\TableRow;
 use OireMark\WarningId;
 
@@ -151,6 +152,9 @@ final class Resolver
                 $this->resolveBlocks($block->blocks),
             ),
             $block instanceof LangBlock => $block->withBlocks($this->resolveBlocks($block->blocks)),
+            $block instanceof TableOfContents => $block->title === null
+                ? $block
+                : $block->withTitle($this->resolveInlines($block->title)),
             default => throw new InvalidArgumentException(sprintf('Names in %s are not resolved.', $block::class)),
         };
     }

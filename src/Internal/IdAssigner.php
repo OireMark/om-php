@@ -9,6 +9,7 @@ use OireMark\Node\BlockNode;
 use OireMark\Node\ContainerNode;
 use OireMark\Node\Heading;
 use OireMark\Node\Note;
+use OireMark\Node\TableOfContents;
 use UnexpectedValueException;
 
 /**
@@ -46,6 +47,7 @@ final class IdAssigner
     /** @var array<array-key, int> The first suffix that can still be free, by the ID it is added to */
     private array $nextSuffixes = [];
     private int $titledNotes = 0;
+    private int $titledContents = 0;
 
     public function __construct(private readonly Slugger $slugger) {}
 
@@ -92,6 +94,9 @@ final class IdAssigner
             fn(BlockNode $block): BlockNode => match (true) {
                 $block instanceof Heading => $this->assignToHeading($block, $language),
                 $block instanceof ContainerNode => $this->assignToContainer($block, $language),
+                $block instanceof TableOfContents && $block->title !== null => $block->withId(
+                    $this->take('toc-' . ++$this->titledContents),
+                ),
                 default => $block,
             },
             $blocks,

@@ -16,7 +16,7 @@ use OireMark\Node\More;
 use OireMark\Node\Note;
 use OireMark\Node\Quote;
 use OireMark\Node\Table;
-use OireMark\Node\Text;
+use OireMark\Node\TableOfContents;
 use OireMark\OireMarkFeature;
 use OireMark\WarningId;
 
@@ -46,10 +46,6 @@ use OireMark\WarningId;
  */
 final class BlockScanner
 {
-    /** The tags that belong to later tasks of the plan. Until then they are text where they may stand. */
-    private const array LATER_TAGS = [
-        TagName::Contents,
-    ];
     private readonly ContainerStack $containers;
 
     /** What the document may use. The [meta] block can narrow it. */
@@ -268,9 +264,7 @@ final class BlockScanner
             throw new OireMarkException(ErrorId::ReservedTag, $line->number, $tag->name->reservedMessage());
         }
 
-        if (in_array($tag->name, self::LATER_TAGS, true)) {
-            $this->addLaterTag($tag, $line);
-        } elseif ($tag->isClosing) {
+        if ($tag->isClosing) {
             $this->containers->checkClosing($tag->name, $line->number);
             $this->closeLeaf();
             $this->leaf = $this->containers->close();
@@ -280,6 +274,8 @@ final class BlockScanner
             $this->openComment($line->number);
         } elseif ($tag->name === TagName::Code) {
             $this->openCode($tag->name, $line, '[/code]');
+        } elseif ($tag->name === TagName::Contents) {
+            $this->addContents($line);
         } elseif ($tag->name === TagName::Links) {
             $this->openEndBlock($tag->name, $line->number, $this->links->close(...));
         } elseif ($tag->name === TagName::Footnotes) {
@@ -340,15 +336,19 @@ final class BlockScanner
     }
 
     /**
+     * Adds a table of contents. Its entries follow when all headings are known.
+     *
      * @throws OireMarkException
      */
-    private function addLaterTag(Tag $tag, Line $line): void
+    private function addContents(Line $line): void
     {
-        $this->checkBlock($tag->isClosing ? LineKind::Text : $tag->name, $line->number);
-
-        $argument = $line->text === '' ? '' : ' ' . $line->text;
-        $text = '[' . ($tag->isClosing ? '/' : '') . $tag->name->value . $argument . ']';
-        $this->addText($line->number, [new Text($line->number, $text)]);
+        $this->checkBlock(TagName::Contents, $line->number);
+        $errors = new LineErrors($line->number);
+        [$range, $text] = LevelRange::split($line->text, $errors);
+        $title = $text === '' ? null : $this->inline->collect($errors, $text, endsLine: false);
+        $errors->throwFirst();
+        $this->closeLeaf();
+        $this->containers->add(new TableOfContents($line->number, $range?->first, $range?->last, $title));
     }
 
     /**

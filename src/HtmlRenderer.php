@@ -11,6 +11,7 @@ use OireMark\Node\BlockNode;
 use OireMark\Node\CellAlignment;
 use OireMark\Node\Code;
 use OireMark\Node\CodeBlock;
+use OireMark\Node\ContentsEntry;
 use OireMark\Node\DefinitionEntry;
 use OireMark\Node\DefinitionList;
 use OireMark\Node\DefinitionTerm;
@@ -46,6 +47,7 @@ use OireMark\Node\Subscript;
 use OireMark\Node\Superscript;
 use OireMark\Node\Table;
 use OireMark\Node\TableCell;
+use OireMark\Node\TableOfContents;
 use OireMark\Node\TableRow;
 use OireMark\Node\TaskState;
 use OireMark\Node\Text;
@@ -173,7 +175,14 @@ final readonly class HtmlRenderer
             $block instanceof Table => $this->renderTable($block),
             $block instanceof Quote => $this->renderQuote($block),
             $block instanceof ShortQuote => $this->renderParent('blockquote', '', $block->paragraphs),
-            $block instanceof Note => $this->renderNote($block),
+            $block instanceof Note => $this->renderLabeled(
+                'div',
+                ' role="note" class="note"',
+                'note-title',
+                $block->title,
+                $block->id,
+                $this->renderBlocks($block->blocks),
+            ),
             $block instanceof More => $this->renderParent(
                 'details',
                 '',
@@ -185,6 +194,7 @@ final readonly class HtmlRenderer
                 self::languageAttributes($block->language, $block->direction),
                 $block->blocks,
             ),
+            $block instanceof TableOfContents => $this->renderContents($block),
             default => throw new InvalidArgumentException(sprintf('There is no HTML for %s.', $block::class)),
         };
     }
@@ -322,22 +332,60 @@ final readonly class HtmlRenderer
         return "<figure class=\"quote\">\n{$html}\n" . $this->renderElement('figcaption', $author) . "\n</figure>";
     }
 
-    private function renderNote(Note $note): string
+    private function renderContents(TableOfContents $contents): string
     {
-        $attributes = ' role="note" class="note"';
+        return $this->renderLabeled(
+            'nav',
+            ' class="toc" role="doc-toc"',
+            'toc-title',
+            $contents->title,
+            $contents->id,
+            $contents->entries === [] ? '' : $this->renderContentsEntries($contents->entries),
+        );
+    }
 
-        if ($note->title === null) {
-            return $this->renderParent('div', $attributes, $note->blocks);
+    /**
+     * @param list<ContentsEntry> $entries
+     */
+    private function renderContentsEntries(array $entries): string
+    {
+        $items = array_map(
+            fn(ContentsEntry $entry): string => '<li>'
+                . $this->renderElement('a', $entry->content, ' href="#' . self::escape($entry->headingId) . '"')
+                . ($entry->entries === [] ? '' : "\n" . $this->renderContentsEntries($entry->entries) . "\n") . '</li>',
+            $entries,
+        );
+
+        return "<ol>\n" . implode("\n", $items) . "\n</ol>";
+    }
+
+    /**
+     * Renders an element that is labeled by its title, if it has one.
+     *
+     * @param string                $attributes The attributes as HTML, with a space before each
+     * @param string                $titleClass The class of the element with the title
+     * @param list<InlineNode>|null $title
+     * @param string                $content    The HTML of what comes after the title
+     */
+    private function renderLabeled(
+        string $name,
+        string $attributes,
+        string $titleClass,
+        ?array $title,
+        ?string $id,
+        string $content,
+    ): string {
+        if ($title === null) {
+            return self::wrapParts($name, $attributes, [$content]);
         }
 
-        $id = $note->id === null ? null : self::escape($note->id);
+        $id = $id === null ? null : self::escape($id);
+        $titleAttributes = " class=\"{$titleClass}\"" . ($id === null ? '' : " id=\"{$id}\"");
 
-        return $this->renderParent(
-            'div',
-            $attributes . ($id === null ? '' : " aria-labelledby=\"{$id}\""),
-            $note->blocks,
-            '<p class="note-title"' . ($id === null ? '' : " id=\"{$id}\"") . '>' . $this->renderInlines($note->title) . '</p>',
-        );
+        return self::wrapParts($name, $attributes . ($id === null ? '' : " aria-labelledby=\"{$id}\""), [
+            $this->renderElement('p', $title, $titleAttributes),
+            $content,
+        ]);
     }
 
     /**
@@ -349,8 +397,19 @@ final readonly class HtmlRenderer
      */
     private function renderParent(string $name, string $attributes, array $blocks, string $title = ''): string
     {
-        $parts = self::joinParts([$title, $this->renderBlocks($blocks)]);
-        $content = $parts === '' ? '' : "\n{$parts}\n";
+        return self::wrapParts($name, $attributes, [$title, $this->renderBlocks($blocks)]);
+    }
+
+    /**
+     * Puts pieces of HTML into an element, each on lines of its own.
+     *
+     * @param string       $attributes The attributes as HTML, with a space before each
+     * @param list<string> $parts
+     */
+    private static function wrapParts(string $name, string $attributes, array $parts): string
+    {
+        $html = self::joinParts($parts);
+        $content = $html === '' ? '' : "\n{$html}\n";
 
         return "<{$name}{$attributes}>{$content}</{$name}>";
     }

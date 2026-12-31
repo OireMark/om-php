@@ -22,11 +22,11 @@ A second parser, OmSharp for .NET, comes later. It will be written from the spec
 
 h2. Done when
 
-* [ ] Every case of the conformance suite in `spec/tests` passes, and the list of pending cases is empty
+* [x] Every case of the conformance suite in `spec/tests` passes, and the list of pending cases is empty
 * [ ] `parse` returns a document tree, `toHtml` returns the HTML with the warnings, and an invalid document throws an `OireMarkException` with the spec's error ID and the line
 * [ ] A profile or a custom set of features restricts what a document may use
 * [ ] Parsing time grows in proportion to the input, checked by tests with hostile input
-* [ ] OmPHP converts this plan to HTML without an error or a warning
+* [x] OmPHP converts this plan to HTML without an error or a warning
 * [ ] Every disagreement found in the spec, the guide or the tests is settled in `om-spec`, and the submodule points to the commit that settles it
 * [ ] The README covers installation, both calls, profiles, options, errors and warnings
 * [ ] All validation commands pass, and CI is green on PHP 8.4, 8.5 and 8.6
@@ -284,13 +284,14 @@ h3. Task 15: Build the table of contents
 
 h4. Files
 
-* Create: `src/Node/TableOfContents.php`, `src/Internal/ContentsBuilder.php`
+* Create: `src/Node/TableOfContents.php`, `src/Node/ContentsEntry.php`, `src/Internal/ContentsBuilder.php`, `LevelRange.php`, and `tests/ContentsTest.php`
+* Modify: `src/Internal/BlockScanner.php`, `IdAssigner.php`, `LinkRemover.php`, `Resolver.php`, `src/OireMarkParser.php`, `src/HtmlRenderer.php`
 
 h4. Steps
 
-* [ ] The default levels without the title, ranges, and nesting
-* [ ] Entry text without links and footnote references
-* [ ] `18-toc` passes
+* [x] The default levels without the title, ranges, and nesting
+* [x] Entry text without links and footnote references
+* [x] `18-toc` passes
 
 h3. Task 16: Finish the suite and test the limits
 
@@ -432,6 +433,13 @@ Record every disagreement here, with the case or the section it concerns, and ho
 * [ ] *IDs of references without a footnote (Section 3, "Unique IDs"; the guide, "IDs").* The guide reserves `fnrefN` for each reference. A reference without a definition is output as text and has no ID, so by the spec it is open whether `h2. Fnref1` in a document with an undefined `[fn1]` gets the ID `fnref1` or `fnref1-2`. No case covers this. Suggested rule: keep the guide's, so that adding the footnote later does not change the ID of the heading, and say so in Section 3. The parser here works that way.
 * [ ] *A `[fn]` block without footnotes (Section 16; Section 21, "Empty Blocks").* Empty blocks "produce empty output", which for other blocks is an empty element. Here that would be a landmark with an empty list, which only disturbs users of screen readers. No case covers this. Suggested rule: no output, and the optional warning `empty-block`. The parser here works that way.
 * [ ] *A blank symbol for the back link (Section 16, "Footnote Block").* The symbol can be replaced, but it is open what an empty one does. The link would have no name. No case covers this. Suggested rule: as for the checkbox name, a blank symbol counts as not set. The parser here works that way.
+* [ ] *How many tables of contents a document may have (Section 18; the guide, "Linear time").* The spec sets no limit, and each table lists all headings again. So the HTML grows with the square of the input: 1,000 lines `[toc]` and 1,000 short headings are 12 KB, and their HTML is 32 MB. At 100 KB of input it is more than 2 GB, which exhausts the memory of a server. No case covers this. Suggested rule: a small limit, such as 16 tables in a document, and an error of its own for the next one, because no error in the table fits. The parser here follows the text and has no limit. Its tree stays small, because equal tables share their entries, but `toHtml` does not. This needs a decision before the `full` profile is used for text from strangers.
+* [ ] *The language of an entry (Section 18, "Rules"; Section 17).* A heading inside a `[lang]` block loses its language in the table of contents, because only its text is copied. A screen reader then reads a French heading with an English voice. A language span in the heading can also lose its direction: in a `[lang he]` block, `[lang ar]` needs no `dir`, but in the table of an English document it does. In the same way, a table inside a `[lang]` block gives its language to all entries. No case covers this. Suggested rule: if the innermost `[lang]` block around the heading is not the one around the table, the link of the entry gets the language of the heading as `lang`, and `dir` if the direction differs. The parser here follows the text and copies only the content of the heading.
+* [ ] *Headings that are not listed (Section 18, "Rules"; the guide, "Resolve").* For `[toc 3-4]` and the headings h2 A, h3 B, h2 C, h4 D, the nearest preceding heading of a higher level for D is C, which is not listed. The guide filters first and nests afterwards, which puts D under B, although it does not belong to that section. No case covers this. Suggested rule: headings that are not listed still count for the hierarchy, so D stands beside B at the top level. Let the guide nest first, and add a case. The parser here works that way.
+* [ ] *What counts as a level range (Section 18, "With Level Range").* The first word is "made of digits and a hyphen", and it is open whether that includes `2-`, `-4` and `2026-12-31`, and whether `02-04` is valid. No case covers this. Suggested rule: digits and exactly one hyphen, anywhere in the word, are meant as a range. So `2-` and `-4` are `invalid-toc-range` errors, and a date with two hyphens is a title, like a hyphen alone. As for list numbers, only the digits 0 to 9 count, and leading zeros are accepted. A title such as `2025-2026` is an error too, and the spec could show the escape `2025\-2026`. The parser here works that way.
+* [ ] *What is left of a heading in its entry (Section 18, "Rules").* It is open what happens to a heading without text, such as `h2. [fn1]`: its entry is a link without a name, which a screen reader cannot announce usefully. It is also open whether the space before a reference stays in `h2. Results [fn1]`, and whether formatting around nothing but a reference stays as an empty element. No case covers this. Suggested rule: leave out headings whose text is empty or only whitespace, as the ID counts it, and remove nothing else than the text says. The parser here follows the text, so it lists such headings too, and keeps the spaces and the empty elements.
+* [ ] *A table of contents in a language block in expandable content (Section 13, "Allowed Content"; Section 21).* `[more]` cannot contain `[toc]`, but it can contain a `[lang]` block, which can. No case covers this. Suggested rule: the table in Section 21 speaks only of blocks directly inside each other, so this is allowed. The parser here works that way.
+* [ ] *Where the entries are kept (the guide, "Data Model").* The guide gives `TableOfContents` a range, a title and an ID, but no entries, although its stage "Resolve" collects them. Then every renderer would have to find and nest the headings again. Suggested rule: let the guide give the node its entries, each with the ID, the level, the reduced text and the nested entries. The parser here works that way.
 
 h2. After this plan
 

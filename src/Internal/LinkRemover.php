@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OireMark\Internal;
 
+use OireMark\Node\FootnoteReference;
 use OireMark\Node\InlineContainerNode;
 use OireMark\Node\InlineNode;
 use OireMark\Node\Link;
@@ -27,8 +28,8 @@ use OireMark\Node\Text;
  */
 
 /**
- * Reduces links to their text where a link cannot stand, as in the title of [more] (Section 21 of the spec,
- * "Titles").
+ * Reduces links to their text where a link cannot stand: in the title of [more] (Section 21 of the spec, "Titles") and
+ * in a table of contents (Section 18, "Rules").
  *
  * @internal
  */
@@ -44,16 +45,44 @@ final class LinkRemover
      */
     public static function remove(int $line, array $content): array
     {
+        return self::reduce($line, $content, false);
+    }
+
+    /**
+     * Reduces all links to their text, even if their name is not defined, and leaves out all footnote references. What
+     * counts is how they are written, as in the ID of a heading.
+     *
+     * @param list<InlineNode> $content
+     *
+     * @return list<InlineNode>
+     */
+    public static function removeAll(int $line, array $content): array
+    {
+        return self::reduce($line, $content, true);
+    }
+
+    /**
+     * @param list<InlineNode> $content
+     * @param bool             $withUndefined Whether to remove footnote references and links without an address too
+     *
+     * @return list<InlineNode>
+     */
+    private static function reduce(int $line, array $content, bool $withUndefined): array
+    {
         $builder = new InlineBuilder($line);
 
         foreach ($content as $node) {
-            $isLink = $node instanceof Link && $node->url !== null;
+            if ($withUndefined && $node instanceof FootnoteReference) {
+                continue;
+            }
 
-            foreach ($isLink ? self::remove($line, $node->content) : [$node] as $part) {
+            $isLink = $node instanceof Link && ($withUndefined || $node->url !== null);
+
+            foreach ($isLink ? self::reduce($line, $node->content, $withUndefined) : [$node] as $part) {
                 if ($part instanceof Text) {
                     $builder->addText($part->text);
                 } elseif ($part instanceof InlineContainerNode && !$isLink) {
-                    $builder->addNode($part->withContent(self::remove($line, $part->content)));
+                    $builder->addNode($part->withContent(self::reduce($line, $part->content, $withUndefined)));
                 } else {
                     $builder->addNode($part);
                 }

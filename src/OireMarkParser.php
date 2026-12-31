@@ -8,6 +8,7 @@ use Closure;
 use InvalidArgumentException;
 use OireMark\Exception\OireMarkException;
 use OireMark\Internal\BlockScanner;
+use OireMark\Internal\ContentsBuilder;
 use OireMark\Internal\FeatureSet;
 use OireMark\Internal\FootnoteMatcher;
 use OireMark\Internal\FootnotesBlock;
@@ -116,7 +117,7 @@ final readonly class OireMarkParser
         $ids->reserveFootnoteIds($matcher->ids());
 
         return new Document(
-            $ids->assign($blocks, $meta->language()),
+            ContentsBuilder::fill($ids->assign($blocks, $meta->language())),
             $meta->features()->features,
             $warnings->all(),
             $meta->values(),
