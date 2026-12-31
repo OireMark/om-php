@@ -134,7 +134,8 @@ h4. Steps
 
 * [ ] Classify lines in the guide's order, with any number of spaces or tabs after a marker
 * [ ] Generate IDs from the inline tree, reserve custom IDs first, and add suffixes
-* [ ] Settle the lowercasing question under "Findings for the spec" before writing the slug code
+* [ ] Update the submodule to the commit that settles lowercasing (see "Findings for the spec")
+* [ ] Let the application supply its own function for IDs, with unit tests: an empty result, whitespace, two equal results, a custom ID, and the language from the metadata
 * [ ] `03-headings` passes, except cases that need links, images or footnotes
 
 h3. Task 6: Parse containers and simple blocks
@@ -307,7 +308,7 @@ foreach ($result->warnings as $warning) {
 }
 [/code]
 
-The constructor also takes `features`, a list of `OireMarkFeature` cases to use instead of a profile, and `backLinkSymbol`. Giving both a profile and features is an `InvalidArgumentException`.
+The constructor also takes `features`, a list of `OireMarkFeature` cases to use instead of a profile, `backLinkSymbol`, and `slugger`, a closure that gets the text of a heading and the language of the document (or null) and returns the ID. Giving both a profile and features is an `InvalidArgumentException`.
 
 h3. Layout
 
@@ -326,7 +327,7 @@ h2. Findings for the spec
 
 Record every disagreement here, with the case or the section it concerns, and how it was settled.
 
-* [ ] *Lowercasing in generated IDs (Section 3).* The spec asks for "the default Unicode mapping", but languages differ. For the heading `ΟΔΟΣ`, PHP and JavaScript give `οδος`, and .NET gives `οδοσ`. For `İ`, PHP and JavaScript give two characters, and .NET leaves the letter as it is. Suggested rule: map each character on its own with Unicode's simple lowercase mapping, which gives `οδοσ` and `i`. In PHP that is `MB_CASE_LOWER_SIMPLE`.
+* [ ] *Lowercasing in generated IDs (Section 3).* The spec asks for "the default Unicode mapping", but languages differ. For the heading `ΟΔΟΣ`, PHP and JavaScript give `οδος`, and .NET gives `οδοσ`. For `İ`, PHP and JavaScript give two characters, and .NET leaves the letter as it is. Agreed rule: map each character on its own with Unicode's simple lowercase mapping, which gives `οδοσ` and `i`. In PHP that is `MB_CASE_LOWER_SIMPLE`. Pull request 6 in `om-spec` adds it.
 
 h2. After this plan
 
