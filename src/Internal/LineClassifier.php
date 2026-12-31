@@ -31,6 +31,7 @@ namespace OireMark\Internal;
 final class LineClassifier
 {
     private const string WHITESPACE = " \t";
+    private const int MIN_FENCE_LENGTH = 3;
 
     /**
      * @param string $line A line outside code blocks and comments
@@ -43,8 +44,33 @@ final class LineClassifier
             return new Line($number, LineKind::Blank, '');
         }
 
+        $tag = self::readTag($text);
+
+        if ($tag !== null) {
+            return new Line($number, $tag, mb_substr($text, $tag->argumentOffset, -1, '8bit'));
+        }
+
+        $fenceLength = strspn($text, '`');
+
+        if ($fenceLength >= self::MIN_FENCE_LENGTH) {
+            $fence = self::splitMarker($number, LineKind::Fence, $text, mb_substr($text, 0, $fenceLength, '8bit'));
+
+            // With anything else after the backticks, the line is text that begins with a code span, for example.
+            if (CodeLanguage::isValid($fence->text, 0, mb_strlen($fence->text, '8bit'))) {
+                return $fence;
+            }
+        }
+
         if (preg_match('/^h[1-6]\\.(?=[ \\t])/', $text, $matches) === 1) {
             return self::splitMarker($number, LineKind::Heading, $text, $matches[0]);
+        }
+
+        if (preg_match('/^-{3,}+$/D', $text) === 1) {
+            return new Line($number, LineKind::HorizontalRule, '', $text);
+        }
+
+        if (preg_match('/^>(?=[ \\t]|$)/D', $text) === 1) {
+            return self::splitMarker($number, LineKind::ShortQuote, $text, '>');
         }
 
         return new Line($number, LineKind::Text, $text);
@@ -56,6 +82,21 @@ final class LineClassifier
     public static function isHeadingWithoutSpace(string $text): bool
     {
         return preg_match('/^h[1-6]\\.(?![ \\t])/', $text) === 1;
+    }
+
+    /**
+     * Reads the tag that a line consists of. Returns null if there is none, or if there is anything after it.
+     */
+    private static function readTag(string $text): ?Tag
+    {
+        if ($text[0] !== '[' || !str_ends_with($text, ']')) {
+            return null;
+        }
+
+        $last = mb_strlen($text, '8bit') - 1;
+        $closing = (new BracketPairs($text, new BacktickRuns($text)))->closing(0);
+
+        return $closing === $last ? TagReader::read($text, 0, $last) : null;
     }
 
     /**

@@ -22,13 +22,16 @@ namespace OireMark\Internal;
  */
 
 /**
- * What a line outside code blocks and comments begins with.
+ * What a line outside code blocks and comments begins with, if it is not a tag alone on the line.
  *
  * @internal
  */
 enum LineKind
 {
     case Blank;
+    case Fence;
     case Heading;
+    case HorizontalRule;
+    case ShortQuote;
     case Text;
 }

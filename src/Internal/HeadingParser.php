@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OireMark\Internal;
 
+use OireMark\Exception\OireMarkException;
 use OireMark\Node\Heading;
 
 /**
@@ -36,6 +37,9 @@ final class HeadingParser
      */
     private const string CUSTOM_ID = '/^\\{#([^\\p{Z}\\x{9}-\\x{D}\\x{85}{}\\\\`]+)\\}$/Du';
 
+    /**
+     * @throws OireMarkException
+     */
     public static function parse(Line $line): Heading
     {
         [$text, $customId] = self::splitCustomId($line->text);

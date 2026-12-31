@@ -7,7 +7,9 @@ namespace OireMark\Internal;
 use OireMark\ErrorId;
 use OireMark\Exception\OireMarkException;
 use OireMark\Node\BlockNode;
+use OireMark\Node\ContainerNode;
 use OireMark\Node\Heading;
+use OireMark\Node\Note;
 use UnexpectedValueException;
 
 /**
@@ -41,6 +43,7 @@ final class IdAssigner
 
     /** @var array<array-key, int> The first suffix that can still be free, by the ID it is added to */
     private array $nextSuffixes = [];
+    private int $titledNotes = 0;
 
     public function __construct(private readonly Slugger $slugger) {}
 
@@ -61,7 +64,7 @@ final class IdAssigner
     }
 
     /**
-     * Gives an ID to every block that needs one and has none.
+     * Gives an ID to every block that needs one and has none, at any depth, in the order of the document.
      *
      * @param list<BlockNode> $blocks
      * @param string|null     $language The language of the document, if it is known
@@ -73,11 +76,36 @@ final class IdAssigner
     public function assign(array $blocks, ?string $language): array
     {
         return array_map(
-            fn(BlockNode $block): BlockNode => $block instanceof Heading && $block->customId === null
-                ? $block->withGeneratedId($this->take($this->slugger->slug(PlainText::of($block->content), $language)))
-                : $block,
+            fn(BlockNode $block): BlockNode => match (true) {
+                $block instanceof Heading => $this->assignToHeading($block, $language),
+                $block instanceof ContainerNode => $this->assignToContainer($block, $language),
+                default => $block,
+            },
             $blocks,
         );
+    }
+
+    /**
+     * @throws UnexpectedValueException
+     */
+    private function assignToHeading(Heading $heading, ?string $language): Heading
+    {
+        return $heading->customId === null
+            ? $heading->withGeneratedId($this->take($this->slugger->slug(PlainText::of($heading->content), $language)))
+            : $heading;
+    }
+
+    /**
+     * @throws UnexpectedValueException
+     */
+    private function assignToContainer(ContainerNode $container, ?string $language): ContainerNode
+    {
+        // The container comes before its content, so it takes its ID first.
+        if ($container instanceof Note && $container->title !== null) {
+            $container = $container->withId($this->take('note-' . ++$this->titledNotes));
+        }
+
+        return $container->withBlocks($this->assign($container->blocks, $language));
     }
 
     /**

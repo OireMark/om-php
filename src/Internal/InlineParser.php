@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OireMark\Internal;
 
+use OireMark\Exception\OireMarkException;
 use OireMark\Node\InlineNode;
 
 /**
@@ -35,6 +36,8 @@ final class InlineParser
     /**
      * @param int    $line The line of the document
      * @param string $text Valid UTF-8 without line ends, trimmed at both ends
+     *
+     * @throws OireMarkException
      *
      * @return list<InlineNode>
      */

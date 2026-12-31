@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace OireMark\Internal;
 
+use OireMark\ErrorId;
+use OireMark\Exception\OireMarkException;
 use OireMark\Node\Code;
 use OireMark\Node\InlineNode;
 
@@ -36,9 +38,13 @@ final class InlineTokenizer
     private const string PUNCTUATION = '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~';
 
     /** The characters that can begin anything but plain text. */
-    private const string SPECIAL = '\\`*_-+~^=';
+    private const string SPECIAL = '\\`[*_-+~^=';
     private const string NO_BREAK_SPACE = "\u{A0}";
     private readonly BacktickRuns $backticks;
+    private readonly LineErrors $errors;
+
+    /** Is null until the text has a bracket. */
+    private ?BracketPairs $brackets = null;
     private int $offset = 0;
 
     /** @var list<string|InlineNode|Marker> */
@@ -47,9 +53,12 @@ final class InlineTokenizer
     public function __construct(private readonly int $line, private readonly string $text)
     {
         $this->backticks = new BacktickRuns($text);
+        $this->errors = new LineErrors($line);
     }
 
     /**
+     * @throws OireMarkException
+     *
      * @return list<string|InlineNode|Marker>
      */
     public function tokenize(): array
@@ -60,10 +69,13 @@ final class InlineTokenizer
             match ($this->text[$this->offset]) {
                 '`' => $this->readBackticks(),
                 '\\' => $this->readBackslash(),
+                '[' => $this->readBracket(),
                 '*', '_', '-', '+', '~', '^', '=' => $this->readMarkers(),
                 default => $this->addText(strcspn($this->text, self::SPECIAL, $this->offset)),
             };
         }
+
+        $this->errors->throwFirst();
 
         return $this->tokens;
     }
@@ -102,6 +114,28 @@ final class InlineTokenizer
         }
 
         $this->offset += 2;
+    }
+
+    /**
+     * Reads an opening bracket. A tag that stands alone on its line never gets here, so any other one is an error.
+     */
+    private function readBracket(): void
+    {
+        $this->brackets ??= new BracketPairs($this->text, $this->backticks);
+        $closing = $this->brackets->closing($this->offset);
+        $tag = $closing === null ? null : TagReader::read($this->text, $this->offset, $closing);
+
+        if ($tag?->name->isReserved() === true) {
+            $this->errors->add(ErrorId::ReservedTag, $tag->name->reservedMessage());
+        } elseif ($tag !== null && $tag->name !== TagName::Language) {
+            // [lang] can also begin and end a span within the line.
+            $this->errors->add(
+                ErrorId::BlockTagMidLine,
+                sprintf('The tag [%s%s] must stand alone on its line.', $tag->isClosing ? '/' : '', $tag->name->value),
+            );
+        }
+
+        $this->addText(1);
     }
 
     /**

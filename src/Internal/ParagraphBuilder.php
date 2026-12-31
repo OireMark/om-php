@@ -7,6 +7,7 @@ namespace OireMark\Internal;
 use OireMark\Node\InlineNode;
 use OireMark\Node\LineBreak;
 use OireMark\Node\Paragraph;
+use Override;
 
 /**
  * OmPHP, a parser for the OireMark markup language
@@ -30,7 +31,7 @@ use OireMark\Node\Paragraph;
  *
  * @internal
  */
-final class ParagraphBuilder
+final class ParagraphBuilder implements LeafBuilder
 {
     /** @var list<InlineNode> */
     private array $content;
@@ -55,6 +56,7 @@ final class ParagraphBuilder
         $this->lastLine = $line;
     }
 
+    #[Override]
     public function build(): Paragraph
     {
         return new Paragraph($this->line, $this->content);

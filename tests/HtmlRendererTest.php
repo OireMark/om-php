@@ -10,6 +10,7 @@ use OireMark\Node\BlockNode;
 use OireMark\Node\Document;
 use OireMark\Node\Heading;
 use OireMark\Node\InlineNode;
+use OireMark\Node\Note;
 use OireMark\Node\Paragraph;
 use OireMark\Node\Text;
 use PHPUnit\Framework\TestCase;
@@ -49,6 +50,14 @@ final class HtmlRendererTest extends TestCase
     public function testIdIsEscaped(): void
     {
         self::assertSame('<h1 id="&quot;&lt;">a</h1>', self::render(new Heading(1, 1, [new Text(1, 'a')], '"<')));
+    }
+
+    public function testNoteWithoutIdIsNotLabeled(): void
+    {
+        self::assertSame(
+            "<div role=\"note\" class=\"note\">\n<p class=\"note-title\">a</p>\n</div>",
+            self::render(new Note(1, [], [new Text(1, 'a')])),
+        );
     }
 
     public function testUnknownBlockIsRefused(): void

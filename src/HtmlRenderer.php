@@ -7,16 +7,22 @@ namespace OireMark;
 use InvalidArgumentException;
 use OireMark\Node\BlockNode;
 use OireMark\Node\Code;
+use OireMark\Node\CodeBlock;
 use OireMark\Node\Deleted;
 use OireMark\Node\Document;
 use OireMark\Node\Emphasis;
 use OireMark\Node\Heading;
 use OireMark\Node\Highlight;
+use OireMark\Node\HorizontalRule;
 use OireMark\Node\InlineNode;
 use OireMark\Node\Inserted;
 use OireMark\Node\Keyboard;
 use OireMark\Node\LineBreak;
+use OireMark\Node\More;
+use OireMark\Node\Note;
 use OireMark\Node\Paragraph;
+use OireMark\Node\Quote;
+use OireMark\Node\ShortQuote;
 use OireMark\Node\Strong;
 use OireMark\Node\Subscript;
 use OireMark\Node\Superscript;
@@ -67,6 +73,17 @@ final class HtmlRenderer
         return match (true) {
             $block instanceof Paragraph => '<p>' . $this->renderInlines($block->content) . '</p>',
             $block instanceof Heading => $this->renderHeading($block),
+            $block instanceof CodeBlock => $this->renderCodeBlock($block),
+            $block instanceof HorizontalRule => '<hr>',
+            $block instanceof Quote => $this->renderQuote($block),
+            $block instanceof ShortQuote => $this->renderParent('blockquote', '', $block->paragraphs),
+            $block instanceof Note => $this->renderNote($block),
+            $block instanceof More => $this->renderParent(
+                'details',
+                '',
+                $block->blocks,
+                $this->renderElement('summary', $block->title),
+            ),
             default => throw new InvalidArgumentException(sprintf('There is no HTML for %s.', $block::class)),
         };
     }
@@ -77,6 +94,55 @@ final class HtmlRenderer
         $attributes = $id === null ? '' : ' id="' . self::escape($id) . '"';
 
         return "<h{$heading->level}{$attributes}>" . $this->renderInlines($heading->content) . "</h{$heading->level}>";
+    }
+
+    private function renderCodeBlock(CodeBlock $block): string
+    {
+        $attributes = $block->language === null ? '' : ' class="language-' . self::escape($block->language) . '"';
+
+        return "<pre><code{$attributes}>" . self::escape($block->code) . '</code></pre>';
+    }
+
+    private function renderQuote(Quote $quote): string
+    {
+        $html = $this->renderParent('blockquote', '', $quote->blocks);
+
+        return $quote->author === null
+            ? $html
+            : "<figure class=\"quote\">\n{$html}\n" . $this->renderElement('figcaption', $quote->author) . "\n</figure>";
+    }
+
+    private function renderNote(Note $note): string
+    {
+        $attributes = ' role="note" class="note"';
+
+        if ($note->title === null) {
+            return $this->renderParent('div', $attributes, $note->blocks);
+        }
+
+        $id = $note->id === null ? null : self::escape($note->id);
+
+        return $this->renderParent(
+            'div',
+            $attributes . ($id === null ? '' : " aria-labelledby=\"{$id}\""),
+            $note->blocks,
+            '<p class="note-title"' . ($id === null ? '' : " id=\"{$id}\"") . '>' . $this->renderInlines($note->title) . '</p>',
+        );
+    }
+
+    /**
+     * Renders an element with blocks in it, each on lines of its own.
+     *
+     * @param string          $attributes The attributes as HTML, with a space before each
+     * @param list<BlockNode> $blocks
+     * @param string          $title      The HTML of what comes before the blocks
+     */
+    private function renderParent(string $name, string $attributes, array $blocks, string $title = ''): string
+    {
+        $parts = array_filter([$title, $this->renderBlocks($blocks)], static fn(string $part): bool => $part !== '');
+        $content = $parts === [] ? '' : "\n" . implode("\n", $parts) . "\n";
+
+        return "<{$name}{$attributes}>{$content}</{$name}>";
     }
 
     /**

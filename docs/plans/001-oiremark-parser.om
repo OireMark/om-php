@@ -146,16 +146,17 @@ h3. Task 6: Parse containers and simple blocks
 h4. Files
 
 * Create: the nodes for quotes, short quotes, notes, `[more]`, code blocks and horizontal rules
-* Create: `src/Internal/Container.php`
-* Modify: `src/Internal/BlockScanner.php`
+* Create: `src/Internal/Container.php`, `ContainerStack.php`, `LiteralBlock.php`, `LeafBuilder.php`, `ShortQuoteBuilder.php`
+* Create: `src/Internal/Tag.php`, `TagName.php`, `TagReader.php`, `CodeLanguage.php`, `BracketPairs.php`, `LineErrors.php`, and `tests/BlockTest.php`
+* Modify: `src/Internal/BlockScanner.php`, `LineClassifier.php`, `InlineTokenizer.php`, `IdAssigner.php`, `src/HtmlRenderer.php`
 
 h4. Steps
 
-* [ ] Open and close containers with a stack, and check nesting against the allow-lists
-* [ ] Code blocks in both forms, and comments
-* [ ] Report each error on the line where it becomes certain, as the guide's table says
-* [ ] Limit nesting to 16 levels
-* [ ] `10-code`, `12-quotes`, `13-more`, `14-notes`, `19-hr`, `20-comments` and `21-nesting` pass, except cases that need later tasks
+* [x] Open and close containers with a stack, and check nesting against the allow-lists
+* [x] Code blocks in both forms, and comments
+* [x] Report each error on the line where it becomes certain, as the guide's table says
+* [x] Limit nesting to 16 levels
+* [x] `10-code`, `12-quotes`, `13-more`, `14-notes`, `19-hr`, `20-comments` and `21-nesting` pass, except cases that need later tasks
 
 h3. Task 7: Parse lists and task items
 
@@ -194,6 +195,8 @@ h4. Steps
 * [ ] Where a URL ends, how it is normalized, and unsafe schemes
 * [ ] Self-links, mentions, images with sizes, and linked images
 * [ ] The errors for links inside links, and tag names as link text
+* [ ] Quotes with a source URL: `cite`, and the author as a link
+* [ ] Links in the title of `[more]`, reduced to their text
 * [ ] `07-links` and `08-images` pass, except cases with named addresses or footnotes
 
 h3. Task 10: Parse named addresses
@@ -349,6 +352,13 @@ Record every disagreement here, with the case or the section it concerns, and ho
 * [ ] *A heading marker alone on its line (Section 3; Section 22, "Warnings").* Whitespace at the end of a line is removed first, so `h2. ` becomes `h2.`, which no space follows. By the text that is a paragraph with the warning `heading-missing-space`, and `empty-heading` is left for lines such as `h2. {#id}`. An author would rather expect an empty heading. No case covers this. Suggested rule: keep the text, say so in Section 3, and add a case. The parser here works that way.
 * [ ] *Whitespace in generated IDs (Section 3, rule 4, and "Custom ID Functions").* The spec does not say which characters are whitespace here. It matters for a no-break space: `h2. 10\ 000` gives `10-000` if it counts, and `10000` if it does not. No case covers this. Suggested rule: the definition in Section 5, the Unicode White_Space property. The parser here works that way.
 * [ ] *A custom ID that equals a footnote ID (Section 3, "Unique IDs").* Both are fixed, and only two identical custom IDs are an error. So `h2. A {#fn1}` in a document with footnote 1 gives two elements with the same ID. No case covers this. Suggested rule: `duplicate-id` on the heading. Not decided here yet, because footnotes come in Task 14.
+* [ ] *Whitespace around the line that closes a code block or comment (Sections 10 and 20).* The spec allows leading whitespace before `[/code]`. It says nothing about whitespace after it, which is not removed inside a code block (Section 2, "Line Preparation"), and nothing about whitespace around a closing fence. Taken literally, an invisible space after `[/code]` would keep the block open, against the core principle that trailing spaces have no meaning. No case covers this. Suggested rule: spaces and tabs on both sides of a closing tag or a closing fence are ignored. The parser here works that way.
+* [ ] *What a language identifier is (Section 10).* The spec does not say which characters it may have, whether spaces may stand between a fence and the identifier, or what a line such as ```` ```a``` ```` or ```` ``` a b ```` is. No case covers this. Suggested rule: the identifier is one word without whitespace, square brackets, backslashes and backticks, and spaces or tabs may stand before it. A line that starts with three backticks and has anything else after them is not a fence but text, so a code span can start a line. In the same way, `[code of conduct]` is text and not a tag. The parser here works that way.
+* [ ] *Tags with an argument they do not take (Section 22, "Literal Output").* It is open what `[comment on this]`, `[fn 1]`, `[/note that]` and `[/toc]` are. No case covers this. Suggested rule: they are not tags, so they are text, like unknown tags. The parser here works that way.
+* [ ] *Forms of reserved tags ("Reserved for Future Versions").* The list shows most of them without an argument, and does not mention closing tags alone. Case `parsing-reserved-cell` expects `reserved-tag` for a line that also has `[/cell]` after text, so a reserved closing tag cannot be a `block-tag-mid-line` error, which comes first in the table. Suggested rule: a reserved name is an error with any argument and as a closing tag, always `reserved-tag`. Only `[en1]` takes no argument. The parser here works that way.
+* [ ] *When an unclosed block becomes certain (Section 22, "Errors"; the guide, "When Errors Become Certain").* Both say "at the end of its container or of the document". But when the closing tag of the outer block comes while the inner one is open, case `parsing-mismatched-inner-open` expects `mismatched-tag`, although `unclosed-block` comes first in the table. Suggested rule: an unclosed block becomes certain only at the end of the document, and the innermost open block is reported, which only the guide says so far. The parser here works that way.
+* [ ] *Profile or nesting first (Section 22, "Errors"; the guide, "Scan", steps 3 and 4).* For a heading inside a quote in the `basic` profile, the guide checks the profile first and gives `feature-not-in-profile`. The table in the spec lists `invalid-nesting` first. No case covers this. Suggested rule: keep the spec's order, and swap the steps in the guide. Not decided here yet, because profiles come in Task 12.
+* [ ] *A short quote without text (Section 12, "Paragraphs in Short Quotes").* The spec does not say what a single line `>` gives, or `>` before the first or after the last paragraph. No case covers this. Suggested rule: such lines add no empty paragraph, and a quote of nothing else is `<blockquote></blockquote>`. The parser here works that way.
 
 h2. After this plan
 
