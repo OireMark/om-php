@@ -35,8 +35,10 @@ final class Container
     private array $blocks = [];
 
     /**
-     * @param int                                 $line  The line of the opening tag
-     * @param Closure(list<BlockNode>): BlockNode $build Makes the node from the content
+     * @param int                                               $line  The line of the opening tag
+     * @param Closure(list<BlockNode>): (BlockNode|LeafBuilder) $build Makes the node from the content, or puts
+     *                                                                 the content into a block that the lines
+     *                                                                 after the container can continue
      */
     public function __construct(
         public readonly TagName $tag,
@@ -58,7 +60,11 @@ final class Container
                 [TagName::Meta, TagName::Footnotes, TagName::Links, TagName::Contents],
                 true,
             ),
-            TagName::Quote => in_array($block, [LineKind::Text, LineKind::ListItem, LineKind::Fence, TagName::Code], true),
+            TagName::Quote, TagName::Definition => in_array(
+                $block,
+                [LineKind::Text, LineKind::ListItem, LineKind::Fence, TagName::Code],
+                true,
+            ),
             TagName::Note => in_array($block, [LineKind::Text, LineKind::ListItem], true),
             default => false,
         };
@@ -74,7 +80,7 @@ final class Container
         return $this->blocks === [];
     }
 
-    public function build(): BlockNode
+    public function build(): BlockNode|LeafBuilder
     {
         return ($this->build)($this->blocks);
     }

@@ -177,13 +177,14 @@ h3. Task 8: Parse definition lists
 
 h4. Files
 
-* Create: `src/Node/DefinitionList.php` and its entries, `src/Internal/DefinitionBuilder.php`
+* Create: `src/Node/DefinitionList.php`, `src/Node/DefinitionEntry.php` and its three kinds `DefinitionTerm.php`, `ShortDefinition.php` and `LongDefinition.php`, `src/Internal/DefinitionBuilder.php`, and `tests/DefinitionTest.php`
+* Modify: `src/Internal/BlockScanner.php`, `LineClassifier.php`, `LineKind.php`, `LeafBuilder.php`, `Container.php`, `ContainerStack.php`, `src/HtmlRenderer.php`
 
 h4. Steps
 
-* [ ] Short and long form, and grouping into one list
-* [ ] A term without a definition, and a definition without a term
-* [ ] `15-definitions` passes
+* [x] Short and long form, and grouping into one list
+* [x] A term without a definition, and a definition without a term
+* [x] `15-definitions` passes, except `definitions-profile-basic`, which needs profiles
 
 h3. Task 9: Parse links and images
 
@@ -366,6 +367,8 @@ Record every disagreement here, with the case or the section it concerns, and ho
 * [ ] *Explicit numbers as a path (Section 9, "Nested Lists").* The rule that a nested marker needs a matching parent speaks of paths, and does not say how it applies to numbers, for example to `# a` followed by `1.1. b`, or `1. a` followed by `## b`. No case covers this. Suggested rule: each number counts as `#`, so both are valid. The parser here works that way. One result is that a line that starts with a date such as `31.12.2026. ` is a nested marker without a parent, so the whole document is an `invalid-nesting` error. The spec could warn authors about it and show the escape `31\.12.2026.`.
 * [ ] *A change of type between nested items (Section 9, "Nested Lists (Mixed Types)").* The spec says what a marker of a different type does at the top level only. It is open what `* a`, `** b`, `*# c` gives. No case covers this. Suggested rule: the marker has a matching parent, so it is valid. It ends the nested list and starts a new one in the same parent item, where a style hint is allowed again. The parser here works that way.
 * [ ] *Whitespace in a checkbox name (Section 9, "Checkbox Name").* A name made only of whitespace counts as not set, but the spec does not say which characters are whitespace. With only spaces and tabs, a no-break space would leave the checkbox without a name. No case covers this. Suggested rule: the definition in Section 5, the Unicode White_Space property. The parser here works that way.
+* [ ] *A short definition after the long form (Section 15, "Rules" and "Grouping").* It is open whether a line `: c` directly after `[/def]` is one more definition of the term in the tag, or a `definition-without-term` error. No case covers this. Suggested rule: it is one more definition, because the term is above it and both forms share one list. The parser here works that way.
+* [ ] *Terms before the long form (Section 15, "Rules"; Section 22, "Errors").* A term must be followed by another term or a definition, and the spec does not say whether `[def B]` counts as one after `; A`. No case covers this. Suggested rule: it counts as another term, so A and B share the content of the block. That is also the only way to give several terms a long definition. The parser here works that way.
 
 h2. After this plan
 

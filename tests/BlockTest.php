@@ -273,6 +273,9 @@ final class BlockTest extends TestCase
         yield 'lists of different types' => ['', "* a\n# b\n"];
         yield 'task box that nothing closes' => ['* [', ' '];
         yield 'lines with a misplaced style hint' => ["# a\n", "#(A) b\n"];
+        yield 'terms' => ['', "; a\n"];
+        yield 'definitions' => ["; a\n", ": b\nc\n"];
+        yield 'definitions in the long form' => ['', "[def a]\nb\n[/def]\n"];
         yield 'comments in a paragraph' => ['', "a\n[comment]\n[/comment]\n"];
     }
 
@@ -281,6 +284,8 @@ final class BlockTest extends TestCase
      */
     private static function measure(string $text): float
     {
+        // PHP keeps the memory of earlier trees for small blocks, and a long line may then exceed the limit.
+        gc_mem_caches();
         $times = [];
 
         for ($i = 0; $i < 5; ++$i) {

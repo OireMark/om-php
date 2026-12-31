@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OireMark\Internal;
 
+use OireMark\Exception\OireMarkException;
 use OireMark\Node\BlockNode;
 
 /**
@@ -30,5 +31,8 @@ use OireMark\Node\BlockNode;
  */
 interface LeafBuilder
 {
+    /**
+     * @throws OireMarkException If the block is not complete
+     */
     public function build(): BlockNode;
 }

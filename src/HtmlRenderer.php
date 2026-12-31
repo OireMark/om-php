@@ -9,6 +9,9 @@ use OireMark\Internal\Characters;
 use OireMark\Node\BlockNode;
 use OireMark\Node\Code;
 use OireMark\Node\CodeBlock;
+use OireMark\Node\DefinitionEntry;
+use OireMark\Node\DefinitionList;
+use OireMark\Node\DefinitionTerm;
 use OireMark\Node\Deleted;
 use OireMark\Node\Document;
 use OireMark\Node\Emphasis;
@@ -21,10 +24,12 @@ use OireMark\Node\ItemList;
 use OireMark\Node\Keyboard;
 use OireMark\Node\LineBreak;
 use OireMark\Node\ListItem;
+use OireMark\Node\LongDefinition;
 use OireMark\Node\More;
 use OireMark\Node\Note;
 use OireMark\Node\Paragraph;
 use OireMark\Node\Quote;
+use OireMark\Node\ShortDefinition;
 use OireMark\Node\ShortQuote;
 use OireMark\Node\Strong;
 use OireMark\Node\Subscript;
@@ -95,6 +100,7 @@ final readonly class HtmlRenderer
             $block instanceof CodeBlock => $this->renderCodeBlock($block),
             $block instanceof HorizontalRule => '<hr>',
             $block instanceof ItemList => $this->renderList($block),
+            $block instanceof DefinitionList => $this->renderDefinitionList($block),
             $block instanceof Quote => $this->renderQuote($block),
             $block instanceof ShortQuote => $this->renderParent('blockquote', '', $block->paragraphs),
             $block instanceof Note => $this->renderNote($block),
@@ -155,6 +161,21 @@ final readonly class HtmlRenderer
         $checked = $task === TaskState::Done ? ' checked' : '';
 
         return '<input type="checkbox" aria-label="' . self::escape($this->taskLabel) . "\"{$checked} disabled> ";
+    }
+
+    private function renderDefinitionList(DefinitionList $list): string
+    {
+        return "<dl>\n" . implode("\n", array_map($this->renderDefinitionEntry(...), $list->entries)) . "\n</dl>";
+    }
+
+    private function renderDefinitionEntry(DefinitionEntry $entry): string
+    {
+        return match (true) {
+            $entry instanceof DefinitionTerm => $this->renderElement('dt', $entry->content),
+            $entry instanceof ShortDefinition => $this->renderElement('dd', $entry->content),
+            $entry instanceof LongDefinition => $this->renderParent('dd', '', $entry->blocks),
+            default => throw new InvalidArgumentException(sprintf('There is no HTML for %s.', $entry::class)),
+        };
     }
 
     private function renderQuote(Quote $quote): string

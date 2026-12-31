@@ -75,6 +75,12 @@ final class LineClassifier
             return self::splitMarker($number, LineKind::ListItem, $text, $listMarker);
         }
 
+        if (preg_match('/^[;:](?=[ \\t])/', $text, $matches) === 1) {
+            $kind = $matches[0] === ';' ? LineKind::Term : LineKind::Definition;
+
+            return self::splitMarker($number, $kind, $text, $matches[0]);
+        }
+
         if (preg_match('/^>(?=[ \\t]|$)/D', $text) === 1) {
             return self::splitMarker($number, LineKind::ShortQuote, $text, '>');
         }

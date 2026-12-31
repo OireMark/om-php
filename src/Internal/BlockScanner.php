@@ -45,7 +45,6 @@ final class BlockScanner
     /** The tags that belong to later tasks of the plan. Until then they are text where they may stand. */
     private const array LATER_TAGS = [
         TagName::Meta,
-        TagName::Definition,
         TagName::Table,
         TagName::Footnotes,
         TagName::Links,
@@ -117,6 +116,8 @@ final class BlockScanner
             LineKind::Heading => $this->addHeading($line),
             LineKind::HorizontalRule => $this->addRule($line),
             LineKind::ListItem => $this->addListItem($line),
+            LineKind::Term => $this->addTerm($line),
+            LineKind::Definition => $this->addDefinition($line),
             LineKind::ShortQuote => $this->addQuoteLine($line),
             LineKind::Text => $this->addTextLine($line),
         };
@@ -134,8 +135,9 @@ final class BlockScanner
         if (in_array($tag->name, self::LATER_TAGS, true)) {
             $this->addLaterTag($tag, $line);
         } elseif ($tag->isClosing) {
+            $this->containers->checkClosing($tag->name, $line->number);
             $this->closeLeaf();
-            $this->containers->close($tag->name, $line->number);
+            $this->leaf = $this->containers->close();
         } elseif ($tag->name === TagName::Comment) {
             // A comment does not close the leaf: the lines around it belong together.
             $this->literal = LiteralBlock::comment($line->number);
@@ -167,8 +169,46 @@ final class BlockScanner
     {
         $this->containers->checkDepth($line->number);
         $this->containers->checkNesting($tag, $line->number);
+
+        if ($tag === TagName::Definition) {
+            $this->openDefinition($line);
+
+            return;
+        }
+
+        $builder = self::createBuilder($tag, $line);
         $this->closeLeaf();
-        $this->containers->open(new Container($tag, $line->number, self::createBuilder($tag, $line)));
+        $this->containers->open(new Container($tag, $line->number, $builder));
+    }
+
+    /**
+     * Opens a [def] block, whose term and content are entries of a definition list.
+     *
+     * @throws OireMarkException
+     */
+    private function openDefinition(Line $line): void
+    {
+        $number = $line->number;
+
+        if ($line->text === '') {
+            throw new OireMarkException(ErrorId::DefWithoutTerm, $number, 'The tag [def] needs a term.');
+        }
+
+        $term = InlineParser::parse($number, $line->text);
+        $list = $this->continueDefinitionList($number);
+        $list->addTerm($number, $term);
+
+        // The list goes on after the block. Until then, the content of the block has a leaf of its own.
+        $this->leaf = null;
+        $this->containers->open(new Container(
+            TagName::Definition,
+            $number,
+            static function(array $blocks) use ($list, $number): DefinitionBuilder {
+                $list->addLongDefinition($number, $blocks);
+
+                return $list;
+            },
+        ));
     }
 
     /**
@@ -299,12 +339,60 @@ final class BlockScanner
     /**
      * @throws OireMarkException
      */
+    private function addTerm(Line $line): void
+    {
+        $this->containers->checkNesting(LineKind::Term, $line->number);
+        $term = InlineParser::parse($line->number, $line->text);
+        $this->continueDefinitionList($line->number)->addTerm($line->number, $term);
+    }
+
+    /**
+     * @throws OireMarkException
+     */
+    private function addDefinition(Line $line): void
+    {
+        $this->containers->checkNesting(LineKind::Definition, $line->number);
+        $definition = InlineParser::parse($line->number, $line->text);
+
+        if (!$this->leaf instanceof DefinitionBuilder) {
+            throw new OireMarkException(
+                ErrorId::DefinitionWithoutTerm,
+                $line->number,
+                'There is no term above this definition.',
+            );
+        }
+
+        $this->leaf->addDefinition($line->number, $definition);
+    }
+
+    /**
+     * Returns the open definition list, or a new one that starts on this line.
+     *
+     * @throws OireMarkException
+     */
+    private function continueDefinitionList(int $line): DefinitionBuilder
+    {
+        $list = $this->leaf;
+
+        if (!$list instanceof DefinitionBuilder) {
+            $this->closeLeaf();
+            $list = new DefinitionBuilder($line);
+            $this->leaf = $list;
+        }
+
+        return $list;
+    }
+
+    /**
+     * @throws OireMarkException
+     */
     private function addQuoteLine(Line $line): void
     {
+        $this->containers->checkNesting(LineKind::ShortQuote, $line->number);
+        $content = InlineParser::parse($line->number, $line->text);
         $quote = $this->leaf;
 
         if (!$quote instanceof ShortQuoteBuilder) {
-            $this->containers->checkNesting(LineKind::ShortQuote, $line->number);
             $this->closeLeaf();
             $quote = new ShortQuoteBuilder($line->number);
             $this->leaf = $quote;
@@ -313,7 +401,7 @@ final class BlockScanner
         if ($line->text === '') {
             $quote->endParagraph();
         } else {
-            $quote->addLine($line->number, InlineParser::parse($line->number, $line->text));
+            $quote->addLine($line->number, $content);
         }
     }
 
@@ -337,11 +425,16 @@ final class BlockScanner
 
     /**
      * @param list<InlineNode> $content
+     *
+     * @throws OireMarkException
      */
     private function addText(int $number, array $content): void
     {
-        if ($this->leaf instanceof TextBuilder) {
-            $this->leaf->addLine($number, $content);
+        // Text continues the last definition of a definition list, but not a term or a [def] block.
+        $open = $this->leaf instanceof DefinitionBuilder ? $this->leaf->openDefinition() : $this->leaf;
+
+        if ($open instanceof TextBuilder) {
+            $open->addLine($number, $content);
 
             return;
         }
@@ -350,6 +443,12 @@ final class BlockScanner
         $this->leaf = new ParagraphBuilder($number, $content);
     }
 
+    /**
+     * Closes the block that the next line could continue. If a definition is missing, that becomes certain here, so
+     * all other errors of the line, which the spec lists first, have to be found before.
+     *
+     * @throws OireMarkException
+     */
     private function closeLeaf(): void
     {
         if ($this->leaf !== null) {

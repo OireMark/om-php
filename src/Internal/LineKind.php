@@ -33,6 +33,8 @@ enum LineKind
     case Heading;
     case HorizontalRule;
     case ListItem;
+    case Term;
+    case Definition;
     case ShortQuote;
     case Text;
 }

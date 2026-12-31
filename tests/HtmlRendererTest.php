@@ -7,6 +7,8 @@ namespace OireMark\Tests;
 use InvalidArgumentException;
 use OireMark\HtmlRenderer;
 use OireMark\Node\BlockNode;
+use OireMark\Node\DefinitionEntry;
+use OireMark\Node\DefinitionList;
 use OireMark\Node\Document;
 use OireMark\Node\Heading;
 use OireMark\Node\InlineNode;
@@ -114,6 +116,15 @@ final class HtmlRendererTest extends TestCase
         self::render(new class(1) implements BlockNode {
             public function __construct(public readonly int $line) {}
         });
+    }
+
+    public function testUnknownDefinitionEntryIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        self::render(new DefinitionList(1, [new class(1) implements DefinitionEntry {
+            public function __construct(public readonly int $line) {}
+        }]));
     }
 
     public function testUnknownInlineNodeIsRefused(): void

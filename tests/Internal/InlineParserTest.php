@@ -144,6 +144,8 @@ final class InlineParserTest extends TestCase
      */
     private static function measure(string $text): float
     {
+        // PHP keeps the memory of earlier trees for small blocks, and a long line may then exceed the limit.
+        gc_mem_caches();
         $times = [];
 
         for ($i = 0; $i < 5; ++$i) {

@@ -99,13 +99,11 @@ final class ContainerStack
     }
 
     /**
-     * Closes the innermost container.
+     * Checks whether a closing tag belongs to the innermost container.
      *
-     * @param TagName $tag The closing tag
-     *
-     * @throws OireMarkException If the tag does not belong to that container
+     * @throws OireMarkException
      */
-    public function close(TagName $tag, int $line): void
+    public function checkClosing(TagName $tag, int $line): void
     {
         $container = $this->innermost();
 
@@ -119,14 +117,34 @@ final class ContainerStack
                     $container->line,
                 ));
         }
+    }
 
-        array_pop($this->open);
+    /**
+     * Closes the innermost container, if there is one.
+     *
+     * @return LeafBuilder|null The block that the container belongs to, if the next lines can continue it
+     */
+    public function close(): ?LeafBuilder
+    {
+        $container = array_pop($this->open);
+
+        if ($container === null) {
+            return null;
+        }
 
         if ($container->isEmpty()) {
             $this->warnings->add(WarningId::EmptyBlock, $container->line, 'The block is empty.');
         }
 
-        $this->add($container->build());
+        $block = $container->build();
+
+        if ($block instanceof LeafBuilder) {
+            return $block;
+        }
+
+        $this->add($block);
+
+        return null;
     }
 
     /**
