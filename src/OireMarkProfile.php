@@ -32,4 +32,41 @@ enum OireMarkProfile: string
     case Basic = 'basic';
     case Standard = 'standard';
     case Full = 'full';
+
+    /**
+     * @return list<OireMarkFeature> The features the profile allows
+     */
+    public function features(): array
+    {
+        return match ($this) {
+            self::Inline => [
+                OireMarkFeature::InlineFormatting,
+                OireMarkFeature::Links,
+                OireMarkFeature::Escapes,
+                OireMarkFeature::LangSpans,
+            ],
+            self::Basic => [
+                ...self::Inline->features(),
+                OireMarkFeature::Paragraphs,
+                OireMarkFeature::Lists,
+                OireMarkFeature::CodeBlocks,
+                OireMarkFeature::Quotes,
+                OireMarkFeature::ShortQuotes,
+                OireMarkFeature::HorizontalRules,
+                OireMarkFeature::Comments,
+                OireMarkFeature::Meta,
+            ],
+            self::Standard => [
+                ...self::Basic->features(),
+                OireMarkFeature::NamedAddresses,
+                OireMarkFeature::Headings,
+                OireMarkFeature::Tables,
+                OireMarkFeature::Notes,
+                OireMarkFeature::DefinitionLists,
+                OireMarkFeature::More,
+                OireMarkFeature::LangBlocks,
+            ],
+            self::Full => OireMarkFeature::cases(),
+        };
+    }
 }

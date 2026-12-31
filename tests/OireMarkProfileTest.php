@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace OireMark\Tests;
 
+use OireMark\OireMarkFeature;
 use OireMark\OireMarkProfile;
+use OireMark\Tests\Support\SpecTables;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -31,5 +33,27 @@ final class OireMarkProfileTest extends TestCase
             ['inline', 'basic', 'standard', 'full'],
             array_column(OireMarkProfile::cases(), 'value'),
         );
+    }
+
+    /**
+     * The cases of OireMarkFeature follow the rows of the matrix, so row and case are matched by position.
+     */
+    public function testProfilesAllowTheFeaturesInTheMatrixOfTheSpec(): void
+    {
+        $rows = SpecTables::readRows('### Profile Feature Matrix');
+
+        self::assertCount(count(OireMarkFeature::cases()), $rows);
+
+        foreach (OireMarkProfile::cases() as $column => $profile) {
+            $features = $profile->features();
+
+            foreach (OireMarkFeature::cases() as $row => $feature) {
+                self::assertSame(
+                    $rows[$row][$column + 1] === '✓',
+                    in_array($feature, $features, true),
+                    sprintf('%s in the profile %s', $rows[$row][0], $profile->value),
+                );
+            }
+        }
     }
 }

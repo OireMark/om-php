@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace OireMark\Tests;
 
-use LogicException;
+use OireMark\Exception\OireMarkException;
+use OireMark\OireMarkParser;
+use OireMark\OireMarkWarning;
 use OireMark\Tests\Support\CaseReader;
 use OireMark\Tests\Support\ConformanceCase;
 use OireMark\Tests\Support\HtmlComparer;
 use OireMark\Tests\Support\Outcome;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\ExpectationFailedException;
 use PHPUnit\Framework\TestCase;
-use Throwable;
 
 /**
  * OmPHP, a parser for the OireMark markup language
@@ -34,7 +36,8 @@ use Throwable;
  * Runs the conformance suite in spec/tests.
  *
  * A case listed in tests/pending-cases.txt is reported as incomplete while it fails. As soon as it passes,
- * the test fails until the case is taken off the list.
+ * the test fails until the case is taken off the list. Being listed excuses only a wrong result: if the parser
+ * throws anything but an OireMarkException, the test fails for a listed case too.
  */
 final class ConformanceTest extends TestCase
 {
@@ -44,9 +47,11 @@ final class ConformanceTest extends TestCase
     #[DataProvider('provideCases')]
     public function testCase(ConformanceCase $case, bool $isPending): void
     {
+        $outcome = self::convert($case);
+
         try {
-            self::assertOutcome($case, self::convert($case));
-        } catch (Throwable $failure) {
+            self::assertOutcome($case, $outcome);
+        } catch (ExpectationFailedException $failure) {
             if ($isPending) {
                 self::markTestIncomplete('Listed in tests/pending-cases.txt.');
             }
@@ -97,8 +102,16 @@ final class ConformanceTest extends TestCase
      */
     private static function convert(ConformanceCase $case): Outcome
     {
-        // Task 3 of plan 001 calls the parser here.
-        throw new LogicException(sprintf('There is no parser yet to convert %s.', $case->id));
+        try {
+            $result = (new OireMarkParser(profile: $case->profile))->toHtml($case->input);
+        } catch (OireMarkException $exception) {
+            return new Outcome(null, $exception->id->value . ' ' . $exception->getLine());
+        }
+
+        return new Outcome($result->html, null, array_map(
+            static fn(OireMarkWarning $warning): string => $warning->id->value . ' ' . $warning->line,
+            $result->warnings,
+        ));
     }
 
     private static function assertOutcome(ConformanceCase $case, Outcome $actual): void

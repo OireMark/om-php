@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use OireMark\OireMarkProfile;
+use OireMark\OireMarkParser;
 
 /**
  * OmPHP, a parser for the OireMark markup language
@@ -23,10 +23,11 @@ use OireMark\OireMarkProfile;
 
 /*
  * Run by CI with only the autoloader of the package installed without development dependencies.
- * From Task 3 of plan 001 on, this converts a short document.
  */
-if (OireMarkProfile::from('full') !== OireMarkProfile::Full) {
-    fwrite(STDERR, 'The installed package does not work.' . PHP_EOL);
+$html = (new OireMarkParser())->toHtml("Hello,\nworld & all!\n\nBye.\n")->html;
+
+if ($html !== "<p>Hello,<br>\nworld &amp; all!</p>\n<p>Bye.</p>") {
+    fwrite(STDERR, 'The installed package does not work. It returned:' . PHP_EOL . $html . PHP_EOL);
     exit(1);
 }
 

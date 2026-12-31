@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OireMark;
+
+use InvalidArgumentException;
+use OireMark\Node\BlockNode;
+use OireMark\Node\Document;
+use OireMark\Node\InlineNode;
+use OireMark\Node\LineBreak;
+use OireMark\Node\Paragraph;
+use OireMark\Node\Text;
+
+/**
+ * OmPHP, a parser for the OireMark markup language
+ * Copyright © 2026 André Polykanine, Oire Software, https://oire.org/
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * Writes a document tree as an HTML fragment: the content of a body element, without the page around it.
+ *
+ * This is the only class that writes HTML, and it escapes everything that comes from the document.
+ *
+ * @psalm-api
+ */
+final class HtmlRenderer
+{
+    public function render(Document $document): string
+    {
+        return $this->renderBlocks($document->blocks);
+    }
+
+    /**
+     * @param list<BlockNode> $blocks
+     */
+    private function renderBlocks(array $blocks): string
+    {
+        return implode("\n", array_map($this->renderBlock(...), $blocks));
+    }
+
+    private function renderBlock(BlockNode $block): string
+    {
+        return match (true) {
+            $block instanceof Paragraph => '<p>' . $this->renderInlines($block->content) . '</p>',
+            default => throw new InvalidArgumentException(sprintf('There is no HTML for %s.', $block::class)),
+        };
+    }
+
+    /**
+     * @param list<InlineNode> $inlines
+     */
+    private function renderInlines(array $inlines): string
+    {
+        return implode('', array_map($this->renderInline(...), $inlines));
+    }
+
+    private function renderInline(InlineNode $inline): string
+    {
+        return match (true) {
+            $inline instanceof Text => self::escape($inline->text),
+            $inline instanceof LineBreak => "<br>\n",
+            default => throw new InvalidArgumentException(sprintf('There is no HTML for %s.', $inline::class)),
+        };
+    }
+
+    /**
+     * Escapes a text or the value of an attribute in double quotes.
+     */
+    private static function escape(string $text): string
+    {
+        // Text from the parser is valid UTF-8. In a tree built by hand it may not be, and without
+        // ENT_SUBSTITUTE the whole text would silently disappear.
+        return htmlspecialchars($text, ENT_COMPAT | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
+    }
+}

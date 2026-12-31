@@ -104,12 +104,12 @@ h4. Files
 
 h4. Steps
 
-* [ ] Decode the input: byte order mark, invalid UTF-8 with the right line, and LF, CR and CRLF line ends
-* [ ] Define `ErrorId` and `WarningId` as enums whose values are the spec's IDs, with a test that compares them with the tables in the spec
-* [ ] Build paragraphs and line breaks, and render them with everything escaped
-* [ ] Remove the cases that pass from `00-introduction`, `02-whitespace` and `04-paragraphs` from the pending list
-* [ ] Unit tests for the public API: tree, HTML, warnings, exception
-* [ ] Let `tests/verify-package.php` convert a short document
+* [x] Decode the input: byte order mark, invalid UTF-8 with the right line, and LF, CR and CRLF line ends
+* [x] Define `ErrorId` and `WarningId` as enums whose values are the spec's IDs, with a test that compares them with the tables in the spec
+* [x] Build paragraphs and line breaks, and render them with everything escaped
+* [x] Remove the cases that pass from `00-introduction`, `02-whitespace` and `04-paragraphs` from the pending list
+* [x] Unit tests for the public API: tree, HTML, warnings, exception
+* [x] Let `tests/verify-package.php` convert a short document
 
 h3. Task 4: Parse inline formatting
 
@@ -330,6 +330,8 @@ Record every disagreement here, with the case or the section it concerns, and ho
 
 * [x] *Lowercasing in generated IDs (Section 3).* The spec asks for "the default Unicode mapping", but languages differ. For the heading `ΟΔΟΣ`, PHP and JavaScript give `οδος`, and .NET gives `οδοσ`. For `İ`, PHP and JavaScript give two characters, and .NET leaves the letter as it is. Agreed rule: map each character on its own with Unicode's simple lowercase mapping, which gives `οδοσ` and `i`. In PHP that is `MB_CASE_LOWER_SIMPLE`. Pull request 6 in `om-spec` added it.
 * [ ] *What counts as whitespace when HTML is compared (`tests/README.md`, "Comparing HTML", step 2).* The rule deletes each run of whitespace that contains a newline, but does not say which characters are whitespace. A no-break space matters: `\s` in .NET and JavaScript matches it, and in PHP it does not. No case depends on it today. Suggested rule: only space, tab, line feed, carriage return and form feed count, as in HTML, so a no-break space is never deleted. The comparer here works that way.
+* [ ] *Invalid UTF-8 after another error (Section 22, "Errors"; the guide, "Decode").* The spec reports the first error found from top to bottom. The guide validates the whole input before anything else, so for a document with `Text [note]` on line 1 and an invalid byte on line 5 it gives `invalid-utf8 5`, and the spec gives `block-tag-mid-line 1`. No case covers this. Suggested rule: keep the spec's text, let the guide check each line when its turn comes, and add a case. The parser here works that way.
+* [ ] *Which characters are whitespace at the ends of a line (Section 2, "Newline Significance" and "Line Preparation").* The spec does not name them. Section 5 defines whitespace by the Unicode White_Space property, but for the marker boundaries, and Section 6 says that a typed no-break space is preserved. So it is open whether a line that holds only a no-break space is blank, and whether one at the end of a line is removed. No case covers this. Suggested rule: only spaces and tabs count, as after a marker, here and wherever else the spec trims text (cells, `[meta]` values, addresses). The parser here works that way.
 
 h2. After this plan
 
