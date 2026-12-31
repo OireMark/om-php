@@ -7,6 +7,7 @@ namespace OireMark\Internal;
 use OireMark\ErrorId;
 use OireMark\Node\Code;
 use OireMark\Node\InlineNode;
+use OireMark\OireMarkFeature;
 
 /**
  * OmPHP, a parser for the OireMark markup language
@@ -66,6 +67,7 @@ final class InlineTokenizer
      * @param bool $isLinkText Whether the whole text becomes a link
      */
     public function __construct(
+        private readonly FeatureSet $features,
         private readonly LineErrors $errors,
         private readonly string $text,
         private readonly bool $isLinkText = false,
@@ -73,7 +75,7 @@ final class InlineTokenizer
         $this->backticks = new BacktickRuns($text);
         $this->brackets = new BracketPairs($text, $this->backticks);
         $this->selfLinks = new SelfLinks($text, $this->backticks);
-        $this->links = new LinkBuilder($errors);
+        $this->links = new LinkBuilder($features, $errors);
     }
 
     /**
@@ -113,6 +115,7 @@ final class InlineTokenizer
             return;
         }
 
+        $this->features->check(OireMarkFeature::InlineFormatting, $this->errors);
         $this->tokens[] = new Code($this->errors->line, self::removePadding($this->slice($start, $end - $start)));
         $this->offset = $end + $length;
     }
@@ -131,6 +134,7 @@ final class InlineTokenizer
             return;
         }
 
+        $this->features->check(OireMarkFeature::Escapes, $this->errors);
         $this->offset += 2;
     }
 
@@ -186,8 +190,14 @@ final class InlineTokenizer
      */
     private function readFootnoteReference(int $closing): void
     {
-        if ($this->innermostKind() === ConstructKind::Link) {
+        $outer = $this->innermostKind();
+
+        if ($outer === ConstructKind::Link) {
             $this->reportNestedLink();
+        }
+
+        if ($outer === null || $outer === ConstructKind::Link) {
+            $this->features->check(OireMarkFeature::Footnotes, $this->errors);
         }
 
         $this->addText($closing + 1 - $this->offset);
@@ -200,6 +210,7 @@ final class InlineTokenizer
         $length = $closing + 1 - $this->offset;
 
         if ($outer === null) {
+            $this->features->check(OireMarkFeature::Links, $this->errors);
             $this->tokens[] = $this->links->buildSelfLink($this->slice($this->offset + 1, $length - 2));
             $this->offset += $length;
             $this->constructEnd = $this->offset;
@@ -245,6 +256,7 @@ final class InlineTokenizer
             return;
         }
 
+        $this->features->check(OireMarkFeature::Links, $this->errors);
         $this->outerTokens[] = $this->tokens;
         $this->tokens = [];
         $this->offset = $opening + 1;

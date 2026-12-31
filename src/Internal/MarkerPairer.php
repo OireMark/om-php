@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OireMark\Internal;
 
 use OireMark\Node\InlineNode;
+use OireMark\OireMarkFeature;
 
 /**
  * OmPHP, a parser for the OireMark markup language
@@ -36,9 +37,15 @@ final class MarkerPairer
      *
      * @return list<InlineNode>
      */
-    public static function build(int $line, array $tokens): array
+    public static function build(array $tokens, FeatureSet $features, LineErrors $errors): array
     {
+        $line = $errors->line;
         $closers = self::pair($tokens);
+
+        if ($closers !== []) {
+            $features->check(OireMarkFeature::InlineFormatting, $errors);
+        }
+
         $openers = array_flip($closers);
         $content = new InlineBuilder($line);
 

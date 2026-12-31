@@ -18,6 +18,7 @@ use OireMark\Node\Note;
 use OireMark\Node\Paragraph;
 use OireMark\Node\TaskState;
 use OireMark\Node\Text;
+use OireMark\OireMarkFeature;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -74,7 +75,7 @@ final class HtmlRendererTest extends TestCase
 
         self::assertSame(
             "<ul>\n<li><input type=\"checkbox\" aria-label=\"{$expected}\" disabled> a</li>\n</ul>",
-            (new HtmlRenderer($fromApplication))->render(new Document([$list], [], meta: $meta)),
+            (new HtmlRenderer($fromApplication))->render(new Document([$list], OireMarkFeature::cases(), meta: $meta)),
         );
     }
 
@@ -96,9 +97,9 @@ final class HtmlRendererTest extends TestCase
     {
         $renderer = new HtmlRenderer('Done');
         $list = new ItemList(1, false, [new ListItem(1, [new Text(1, 'a')], task: TaskState::Done)]);
-        $renderer->render(new Document([$list], [], meta: ['task-label' => 'Fini']));
+        $renderer->render(new Document([$list], OireMarkFeature::cases(), meta: ['task-label' => 'Fini']));
 
-        self::assertStringContainsString('aria-label="Done"', $renderer->render(new Document([$list], [])));
+        self::assertStringContainsString('aria-label="Done"', $renderer->render(new Document([$list], OireMarkFeature::cases())));
     }
 
     public function testStyleOfListIsEscaped(): void
@@ -138,6 +139,6 @@ final class HtmlRendererTest extends TestCase
 
     private static function render(BlockNode $block): string
     {
-        return (new HtmlRenderer())->render(new Document([$block], []));
+        return (new HtmlRenderer())->render(new Document([$block], OireMarkFeature::cases()));
     }
 }

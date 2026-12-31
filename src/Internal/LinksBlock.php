@@ -44,14 +44,16 @@ final class LinksBlock
     public function __construct(private readonly WarningCollector $warnings) {}
 
     /**
-     * Tells whether a line inside the block has to define a name. Blank lines, comments and closing tags do not.
+     * Tells whether a line inside the block has to define a name. Blank lines, comments and closing tags do not. A
+     * [meta] has an error of its own, wherever it stands.
      */
     public static function isDefinition(Line $line): bool
     {
         $kind = $line->kind;
 
         return $kind instanceof Tag
-            ? $kind->name !== TagName::Comment && (!$kind->isClosing || $kind->name->isReserved())
+            ? !in_array($kind->name, [TagName::Comment, TagName::Meta], true)
+                && (!$kind->isClosing || $kind->name->isReserved())
             : $kind !== LineKind::Blank;
     }
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace OireMark\Internal;
 
+use OireMark\OireMarkFeature;
+
 /**
  * OmPHP, a parser for the OireMark markup language
  * Copyright © 2026 André Polykanine, Oire Software, https://oire.org/
@@ -71,6 +73,28 @@ enum TagName: string
             self::Abbreviation,
             self::Alert => true,
             default => false,
+        };
+    }
+
+    /**
+     * Returns the feature that a block with this tag belongs to, or null for a reserved tag.
+     */
+    public function feature(): ?OireMarkFeature
+    {
+        return match ($this) {
+            self::Meta => OireMarkFeature::Meta,
+            self::Comment => OireMarkFeature::Comments,
+            self::Code => OireMarkFeature::CodeBlocks,
+            self::Quote => OireMarkFeature::Quotes,
+            self::Note => OireMarkFeature::Notes,
+            self::More => OireMarkFeature::More,
+            self::Definition => OireMarkFeature::DefinitionLists,
+            self::Table => OireMarkFeature::Tables,
+            self::Footnotes => OireMarkFeature::Footnotes,
+            self::Links => OireMarkFeature::NamedAddresses,
+            self::Contents => OireMarkFeature::TableOfContents,
+            self::Language => OireMarkFeature::LangBlocks,
+            default => null,
         };
     }
 

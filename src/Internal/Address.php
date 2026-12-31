@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace OireMark\Internal;
 
+use OireMark\OireMarkFeature;
+
 /**
  * OmPHP, a parser for the OireMark markup language
  * Copyright © 2026 André Polykanine, Oire Software, https://oire.org/
@@ -36,10 +38,14 @@ final readonly class Address
     /**
      * @param string $source What follows the colon, as UrlReader found it: an address, or a name in brackets
      */
-    public static function read(string $source, LineErrors $errors): self
+    public static function read(string $source, FeatureSet $features, LineErrors $errors): self
     {
-        return str_starts_with($source, '[')
-            ? new self(null, mb_substr($source, 1, -1, '8bit'))
-            : new self(Url::read($source, $errors), null);
+        if (!str_starts_with($source, '[')) {
+            return new self(Url::read($source, $errors), null);
+        }
+
+        $features->check(OireMarkFeature::NamedAddresses, $errors);
+
+        return new self(null, mb_substr($source, 1, -1, '8bit'));
     }
 }

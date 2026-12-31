@@ -31,8 +31,13 @@ use OireMark\Node\InlineNode;
  *
  * @internal
  */
-final class InlineParser
+final readonly class InlineParser
 {
+    /**
+     * @param FeatureSet $features What the document may use
+     */
+    public function __construct(private FeatureSet $features) {}
+
     /**
      * @param int    $line The line of the document
      * @param string $text Valid UTF-8 without line ends, trimmed at both ends
@@ -41,10 +46,10 @@ final class InlineParser
      *
      * @return list<InlineNode>
      */
-    public static function parse(int $line, string $text): array
+    public function parse(int $line, string $text): array
     {
         $errors = new LineErrors($line);
-        $content = self::collect($errors, $text);
+        $content = $this->collect($errors, $text);
         $errors->throwFirst();
 
         return $content;
@@ -58,13 +63,13 @@ final class InlineParser
      *
      * @return list<InlineNode>
      */
-    public static function collect(LineErrors $errors, string $text, bool $isLinkText = false): array
+    public function collect(LineErrors $errors, string $text, bool $isLinkText = false): array
     {
-        $tokens = (new InlineTokenizer($errors, $text, $isLinkText))->tokenize();
-        $content = MarkerPairer::build($errors->line, $tokens);
+        $tokens = (new InlineTokenizer($this->features, $errors, $text, $isLinkText))->tokenize();
+        $content = MarkerPairer::build($tokens, $this->features, $errors);
 
         if ($isLinkText) {
-            (new LinkBuilder($errors))->checkName($tokens, $content);
+            (new LinkBuilder($this->features, $errors))->checkName($tokens, $content);
         }
 
         return $content;

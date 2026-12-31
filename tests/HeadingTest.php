@@ -202,13 +202,7 @@ final class HeadingTest extends TestCase
 
     public function testSluggerGetsLanguageOfDocument(): void
     {
-        $languages = self::readLanguages("[meta]\nlang: uk\n[/meta]\n\nh2. A");
-
-        if ($languages === [null]) {
-            self::markTestIncomplete('Belongs to Task 12 of the plan: [meta] is not read yet.');
-        }
-
-        self::assertSame(['uk'], $languages);
+        self::assertSame(['uk'], self::readLanguages("[meta]\nlang: uk\n[/meta]\n\nh2. A"));
     }
 
     public function testInvalidUtf8FromSluggerIsRefused(): void

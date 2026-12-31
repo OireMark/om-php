@@ -15,6 +15,7 @@ use OireMark\Node\Note;
 use OireMark\Node\Quote;
 use OireMark\Node\Table;
 use OireMark\Node\Text;
+use OireMark\OireMarkFeature;
 use OireMark\WarningId;
 
 /**
@@ -45,12 +46,18 @@ final class BlockScanner
 {
     /** The tags that belong to later tasks of the plan. Until then they are text where they may stand. */
     private const array LATER_TAGS = [
-        TagName::Meta,
         TagName::Footnotes,
         TagName::Contents,
         TagName::Language,
     ];
     private readonly ContainerStack $containers;
+
+    /** What the document may use. The [meta] block can narrow it. */
+    private FeatureSet $features;
+    private InlineParser $inline;
+
+    /** Whether nothing but blank lines and comments has been read yet, so that [meta] can still follow. */
+    private bool $isAtStart = true;
 
     /** The block that the next line can continue. */
     private ?LeafBuilder $leaf = null;
@@ -59,11 +66,14 @@ final class BlockScanner
     private ?LiteralBlock $literal = null;
 
     public function __construct(
+        private readonly MetaReader $meta,
         private readonly IdAssigner $ids,
         private readonly LinksBlock $links,
         private readonly WarningCollector $warnings,
     ) {
         $this->containers = new ContainerStack($warnings);
+        $this->features = $meta->features();
+        $this->inline = new InlineParser($this->features);
     }
 
     /**
@@ -77,7 +87,8 @@ final class BlockScanner
     {
         foreach ($lines as $number => $line) {
             if ($this->literal === null) {
-                $this->placeLine(LineClassifier::classify($number, $line));
+                $parsed = LineClassifier::classify($number, $line);
+                $this->meta->isOpen() ? $this->addMetaLine($parsed) : $this->placeLine($parsed);
             } elseif ($this->literal->isClosedBy($line)) {
                 $this->closeLiteral($this->literal);
             } else {
@@ -93,6 +104,7 @@ final class BlockScanner
             );
         }
 
+        $this->meta->checkClosed();
         $this->containers->checkAllClosed();
         $this->closeLeaf();
 
@@ -116,8 +128,14 @@ final class BlockScanner
 
         if ($this->leaf instanceof TableBuilder && $line->kind !== LineKind::TableRow) {
             $this->scanLineAfterRow($line, $this->leaf);
+        } elseif ($this->features->isSingleLine()) {
+            $this->scanSingleLine($line);
         } else {
             $this->scanLine($line);
+        }
+
+        if ($line->kind !== LineKind::Blank && !($line->kind instanceof Tag && $line->kind->name === TagName::Comment)) {
+            $this->isAtStart = false;
         }
 
         // The spec lists this error last, so everything else that is wrong with the line has been reported by now.
@@ -127,6 +145,47 @@ final class BlockScanner
                 $line->number,
                 'Only comments and the block [fn] can follow the block [links], which belongs at the end.',
             );
+        }
+    }
+
+    /**
+     * Scans a line of a document that may have only one. A second one is an error, which has to be compared with what
+     * is wrong with the line itself.
+     *
+     * @throws OireMarkException
+     */
+    private function scanSingleLine(Line $line): void
+    {
+        $errors = new LineErrors($line->number);
+        $this->features->checkLineBreak($errors);
+
+        try {
+            $this->scanLine($line);
+        } catch (OireMarkException $exception) {
+            $errors->add($exception->id, $exception->getMessage(), $exception->documentLine);
+        }
+
+        $errors->throwFirst();
+    }
+
+    /**
+     * Scans a line inside the [meta] block.
+     *
+     * @throws OireMarkException
+     */
+    private function addMetaLine(Line $line): void
+    {
+        if ($line->kind instanceof Tag && $line->kind->name === TagName::Comment && !$line->kind->isClosing) {
+            $this->openComment($line->number);
+
+            return;
+        }
+
+        $this->meta->addLine($line);
+
+        if (!$this->meta->isOpen()) {
+            $this->features = $this->meta->features();
+            $this->inline = new InlineParser($this->features);
         }
     }
 
@@ -190,9 +249,10 @@ final class BlockScanner
             $this->containers->checkClosing($tag->name, $line->number);
             $this->closeLeaf();
             $this->leaf = $this->containers->close();
+        } elseif ($tag->name === TagName::Meta) {
+            $this->openMeta($line->number);
         } elseif ($tag->name === TagName::Comment) {
-            // A comment does not close the leaf: the lines around it belong together.
-            $this->literal = LiteralBlock::comment($line->number);
+            $this->openComment($line->number);
         } elseif ($tag->name === TagName::Code) {
             $this->openCode($tag->name, $line, '[/code]');
         } elseif ($tag->name === TagName::Links) {
@@ -203,11 +263,61 @@ final class BlockScanner
     }
 
     /**
+     * Checks whether a block may start on a line. The spec lists the error for wrong nesting first.
+     *
+     * @throws OireMarkException
+     */
+    private function checkBlock(LineKind|TagName $block, int $line): void
+    {
+        $this->containers->checkNesting($block, $line);
+        $this->checkFeature($block, $line);
+    }
+
+    /**
+     * @throws OireMarkException
+     */
+    private function checkFeature(LineKind|TagName $block, int $line): void
+    {
+        $feature = $block->feature();
+
+        if ($feature !== null) {
+            $errors = new LineErrors($line);
+            $this->features->check($feature, $errors);
+            $errors->throwFirst();
+        }
+    }
+
+    /**
+     * Opens the [meta] block. Whether it is allowed is only known when it has been read.
+     *
+     * @throws OireMarkException
+     */
+    private function openMeta(int $line): void
+    {
+        if (!$this->isAtStart) {
+            throw MetaReader::createNotFirstError($line);
+        }
+
+        $this->meta->open($line);
+    }
+
+    /**
+     * Opens a comment, which may stand anywhere. It does not close the leaf: the lines around it belong together.
+     *
+     * @throws OireMarkException
+     */
+    private function openComment(int $line): void
+    {
+        $this->checkFeature(TagName::Comment, $line);
+        $this->literal = LiteralBlock::comment($line);
+    }
+
+    /**
      * @throws OireMarkException
      */
     private function addLaterTag(Tag $tag, Line $line): void
     {
-        $this->containers->checkNesting($tag->isClosing ? LineKind::Text : $tag->name, $line->number);
+        $this->checkBlock($tag->isClosing ? LineKind::Text : $tag->name, $line->number);
 
         $argument = $line->text === '' ? '' : ' ' . $line->text;
         $text = '[' . ($tag->isClosing ? '/' : '') . $tag->name->value . $argument . ']';
@@ -221,7 +331,7 @@ final class BlockScanner
      */
     private function openLinks(int $line): void
     {
-        $this->containers->checkNesting(TagName::Links, $line);
+        $this->checkBlock(TagName::Links, $line);
         $this->closeLeaf();
         $this->containers->open(new Container(TagName::Links, $line, function() use ($line): null {
             $this->links->close($line);
@@ -236,7 +346,7 @@ final class BlockScanner
     private function openContainer(TagName $tag, Line $line): void
     {
         $this->containers->checkDepth($line->number);
-        $this->containers->checkNesting($tag, $line->number);
+        $this->checkBlock($tag, $line->number);
 
         if ($tag === TagName::Definition) {
             $this->openDefinition($line);
@@ -244,7 +354,7 @@ final class BlockScanner
             return;
         }
 
-        $builder = self::createBuilder($tag, $line);
+        $builder = $this->createBuilder($tag, $line);
         $this->closeLeaf();
         $this->containers->open(new Container($tag, $line->number, $builder));
     }
@@ -262,7 +372,7 @@ final class BlockScanner
             throw new OireMarkException(ErrorId::DefWithoutTerm, $number, 'The tag [def] needs a term.');
         }
 
-        $term = InlineParser::parse($number, $line->text);
+        $term = $this->inline->parse($number, $line->text);
         $list = $this->continueDefinitionList($number);
         $list->addTerm($number, $term);
 
@@ -286,13 +396,20 @@ final class BlockScanner
      *
      * @return Closure(list<BlockNode>): BlockNode
      */
-    private static function createBuilder(TagName $tag, Line $line): Closure
+    private function createBuilder(TagName $tag, Line $line): Closure
     {
         $number = $line->number;
         $address = $line->kind instanceof Tag ? $line->kind->address : null;
         $errors = new LineErrors($number);
-        $title = $line->text === '' ? null : InlineParser::collect($errors, $line->text, isLinkText: $address !== null);
-        $source = $address === null ? null : Address::read($address, $errors);
+        $title = $line->text === '' ? null : $this->inline->collect($errors, $line->text, isLinkText: $address !== null);
+        $source = null;
+
+        if ($address !== null) {
+            // The source is a link in the HTML, so it takes more than the feature for quotes.
+            $this->features->check(OireMarkFeature::Links, $errors);
+            $source = Address::read($address, $this->features, $errors);
+        }
+
         $errors->throwFirst();
 
         if ($tag === TagName::Quote) {
@@ -347,7 +464,7 @@ final class BlockScanner
      */
     private function openCode(LineKind|TagName $kind, Line $line, string $closer): void
     {
-        $this->containers->checkNesting($kind, $line->number);
+        $this->checkBlock($kind, $line->number);
         $this->closeLeaf();
         $this->literal = LiteralBlock::code($line->number, $closer, $line->text);
     }
@@ -373,7 +490,7 @@ final class BlockScanner
      */
     private function addRule(Line $line): void
     {
-        $this->containers->checkNesting(LineKind::HorizontalRule, $line->number);
+        $this->checkBlock(LineKind::HorizontalRule, $line->number);
         $this->closeLeaf();
         $this->containers->add(new HorizontalRule($line->number));
     }
@@ -383,9 +500,9 @@ final class BlockScanner
      */
     private function addHeading(Line $line): void
     {
-        $this->containers->checkNesting(LineKind::Heading, $line->number);
+        $this->checkBlock(LineKind::Heading, $line->number);
         $errors = new LineErrors($line->number);
-        $heading = HeadingParser::parse($line, $errors);
+        $heading = HeadingParser::parse($line, $this->inline, $errors);
 
         if ($heading->customId !== null) {
             $this->ids->reserveCustomId($heading->customId, $errors);
@@ -428,8 +545,9 @@ final class BlockScanner
             );
         }
 
+        $this->checkFeature(LineKind::ListItem, $line->number);
         [$task, $text] = TaskBox::split($line->text);
-        $item = new OpenItem($line->number, InlineParser::parse($line->number, $text), $task);
+        $item = new OpenItem($line->number, $this->inline->parse($line->number, $text), $task);
 
         if ($list !== null && ($continues || $marker->depth() > 1)) {
             $list->addItem($marker, $item);
@@ -446,8 +564,8 @@ final class BlockScanner
      */
     private function addTerm(Line $line): void
     {
-        $this->containers->checkNesting(LineKind::Term, $line->number);
-        $term = InlineParser::parse($line->number, $line->text);
+        $this->checkBlock(LineKind::Term, $line->number);
+        $term = $this->inline->parse($line->number, $line->text);
         $this->continueDefinitionList($line->number)->addTerm($line->number, $term);
     }
 
@@ -456,8 +574,8 @@ final class BlockScanner
      */
     private function addDefinition(Line $line): void
     {
-        $this->containers->checkNesting(LineKind::Definition, $line->number);
-        $definition = InlineParser::parse($line->number, $line->text);
+        $this->checkBlock(LineKind::Definition, $line->number);
+        $definition = $this->inline->parse($line->number, $line->text);
 
         if (!$this->leaf instanceof DefinitionBuilder) {
             throw new OireMarkException(
@@ -493,8 +611,8 @@ final class BlockScanner
      */
     private function addTableRow(Line $line): void
     {
-        $this->containers->checkNesting(LineKind::TableRow, $line->number);
-        $table = $this->leaf instanceof TableBuilder ? $this->leaf : new TableBuilder($line->number);
+        $this->checkBlock(LineKind::TableRow, $line->number);
+        $table = $this->leaf instanceof TableBuilder ? $this->leaf : new TableBuilder($line->number, $this->inline);
         $errors = new LineErrors($line->number);
         $table->addRow($line->text, $errors);
         $errors->throwFirst();
@@ -510,8 +628,8 @@ final class BlockScanner
      */
     private function addQuoteLine(Line $line): void
     {
-        $this->containers->checkNesting(LineKind::ShortQuote, $line->number);
-        $content = InlineParser::parse($line->number, $line->text);
+        $this->checkBlock(LineKind::ShortQuote, $line->number);
+        $content = $this->inline->parse($line->number, $line->text);
         $quote = $this->leaf;
 
         if (!$quote instanceof ShortQuoteBuilder) {
@@ -534,7 +652,8 @@ final class BlockScanner
     {
         $this->containers->checkNesting(LineKind::Text, $line->number);
 
-        if (LineClassifier::isHeadingWithoutSpace($line->text)) {
+        // Where headings are not allowed, the missing space is what keeps the line from being an error.
+        if ($this->features->allows(OireMarkFeature::Headings) && LineClassifier::isHeadingWithoutSpace($line->text)) {
             $this->warnings->add(
                 WarningId::HeadingMissingSpace,
                 $line->number,
@@ -542,7 +661,7 @@ final class BlockScanner
             );
         }
 
-        $this->addText($line->number, InlineParser::parse($line->number, $line->text));
+        $this->addText($line->number, $this->inline->parse($line->number, $line->text));
     }
 
     /**

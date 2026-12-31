@@ -84,12 +84,25 @@ final readonly class HtmlRenderer
         $this->taskLabel = $taskLabel === null || Characters::isBlank($taskLabel) ? self::DEFAULT_TASK_LABEL : $taskLabel;
     }
 
+    /**
+     * If the document may not have paragraphs, as in the inline profile, the text of its line is written without a "p"
+     * element, so that it fits inside any other.
+     */
     public function render(Document $document): string
     {
         $taskLabel = $document->meta['task-label'] ?? '';
         $renderer = Characters::isBlank($taskLabel) ? $this : new self($taskLabel);
 
-        return $renderer->renderBlocks($document->blocks);
+        if (in_array(OireMarkFeature::Paragraphs, $document->features, true)) {
+            return $renderer->renderBlocks($document->blocks);
+        }
+
+        return implode("\n", array_map(
+            static fn(BlockNode $block): string => $block instanceof Paragraph
+                ? $renderer->renderInlines($block->content)
+                : $renderer->renderBlock($block),
+            $document->blocks,
+        ));
     }
 
     /**

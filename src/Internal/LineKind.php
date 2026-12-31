@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace OireMark\Internal;
 
+use OireMark\OireMarkFeature;
+
 /**
  * OmPHP, a parser for the OireMark markup language
  * Copyright © 2026 André Polykanine, Oire Software, https://oire.org/
@@ -38,4 +40,21 @@ enum LineKind
     case TableRow;
     case ShortQuote;
     case Text;
+
+    /**
+     * Returns the feature that a line of this kind belongs to, or null if every document of several lines has it.
+     */
+    public function feature(): ?OireMarkFeature
+    {
+        return match ($this) {
+            self::Fence => OireMarkFeature::CodeBlocks,
+            self::Heading => OireMarkFeature::Headings,
+            self::HorizontalRule => OireMarkFeature::HorizontalRules,
+            self::ListItem => OireMarkFeature::Lists,
+            self::Term, self::Definition => OireMarkFeature::DefinitionLists,
+            self::TableRow => OireMarkFeature::Tables,
+            self::ShortQuote => OireMarkFeature::ShortQuotes,
+            self::Blank, self::Text => null,
+        };
+    }
 }

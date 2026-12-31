@@ -8,9 +8,11 @@ use Closure;
 use InvalidArgumentException;
 use OireMark\Exception\OireMarkException;
 use OireMark\Internal\BlockScanner;
+use OireMark\Internal\FeatureSet;
 use OireMark\Internal\IdAssigner;
 use OireMark\Internal\LineReader;
 use OireMark\Internal\LinksBlock;
+use OireMark\Internal\MetaReader;
 use OireMark\Internal\Resolver;
 use OireMark\Internal\Slugger;
 use OireMark\Internal\WarningCollector;
@@ -43,12 +45,16 @@ use UnexpectedValueException;
  */
 final readonly class OireMarkParser
 {
-    /** @var list<OireMarkFeature> */
-    private array $features;
+    private FeatureSet $features;
     private Slugger $slugger;
     private HtmlRenderer $renderer;
 
     /**
+     * Whatever a document may use here, the profile that it names in its [meta] block can only narrow it.
+     *
+     * With only features of the inline profile, a document is a single line, and there is no paragraph around it in the
+     * HTML. As soon as the list has any other feature, paragraphs and line breaks are allowed without being named.
+     *
      * The slugger makes the ID of a heading from the heading's text and the language of the document, which is null
      * if the document does not name one. The parser replaces whitespace in the result with hyphens and keeps the
      * IDs unique. Headings with a custom ID are not passed to the slugger.
@@ -73,7 +79,7 @@ final readonly class OireMarkParser
             throw new InvalidArgumentException('Give the parser a profile or a list of features, not both.');
         }
 
-        $this->features = $features ?? ($profile ?? OireMarkProfile::Full)->features();
+        $this->features = new FeatureSet($features ?? ($profile ?? OireMarkProfile::Full)->features());
         $this->slugger = new Slugger($slugger);
         $this->renderer = new HtmlRenderer($taskLabel);
     }
@@ -91,14 +97,13 @@ final readonly class OireMarkParser
         $ids = new IdAssigner($this->slugger);
         $warnings = new WarningCollector();
         $links = new LinksBlock($warnings);
-        $blocks = (new BlockScanner($ids, $links, $warnings))->scan(LineReader::read($input));
-
-        // The language stays unknown until the parser reads [meta].
-        $blocks = $ids->assign($blocks, null);
+        $meta = new MetaReader($this->features, $warnings);
+        $blocks = (new BlockScanner($meta, $ids, $links, $warnings))->scan(LineReader::read($input));
+        $blocks = $ids->assign($blocks, $meta->language());
         $definitions = $links->definitions();
         $blocks = (new Resolver($definitions, $warnings))->resolve($blocks);
 
-        return new Document($blocks, $this->features, $warnings->all(), links: $definitions);
+        return new Document($blocks, $meta->features()->features, $warnings->all(), $meta->values(), $definitions);
     }
 
     /**

@@ -36,14 +36,14 @@ final class HeadingParser
      */
     private const string CUSTOM_ID = '/^\\{#([^\\p{Z}\\x{9}-\\x{D}\\x{85}{}\\\\`]+)\\}$/Du';
 
-    public static function parse(Line $line, LineErrors $errors): Heading
+    public static function parse(Line $line, InlineParser $inline, LineErrors $errors): Heading
     {
         [$text, $customId] = self::splitCustomId($line->text);
 
         return new Heading(
             $line->number,
             (int) $line->marker[1],
-            InlineParser::collect($errors, $text),
+            $inline->collect($errors, $text),
             $customId,
         );
     }

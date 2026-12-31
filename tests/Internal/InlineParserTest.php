@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace OireMark\Tests\Internal;
 
 use OireMark\Exception\OireMarkException;
+use OireMark\Internal\FeatureSet;
 use OireMark\Internal\InlineParser;
 use OireMark\Node\Code;
 use OireMark\Node\Emphasis;
+use OireMark\Node\InlineNode;
 use OireMark\Node\Strong;
 use OireMark\Node\Text;
+use OireMark\OireMarkFeature;
 use OireMark\OireMarkParser;
 use OireMark\Tests\Support\Growth;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -39,7 +42,7 @@ final class InlineParserTest extends TestCase
 {
     public function testBuildsTreeWithLines(): void
     {
-        $content = InlineParser::parse(7, 'a *b _c_* `d`');
+        $content = self::parse(7, 'a *b _c_* `d`');
 
         self::assertCount(4, $content);
         [$text, $strong, $space, $code] = $content;
@@ -59,7 +62,7 @@ final class InlineParserTest extends TestCase
 
     public function testLiteralTextIsOneNode(): void
     {
-        $content = InlineParser::parse(1, '*a \\* _b `c\\ d* e');
+        $content = self::parse(1, '*a \\* _b `c\\ d* e');
 
         self::assertCount(1, $content);
         self::assertInstanceOf(Text::class, $content[0]);
@@ -68,7 +71,7 @@ final class InlineParserTest extends TestCase
 
     public function testEmptyTextHasNoNodes(): void
     {
-        self::assertSame([], InlineParser::parse(1, ''));
+        self::assertSame([], self::parse(1, ''));
     }
 
     #[DataProvider('provideLines')]
@@ -119,7 +122,7 @@ final class InlineParserTest extends TestCase
             static fn(int $count): string => $start . str_repeat($part, $count) . $middle . str_repeat($end, $count),
             static function(string $text): void {
                 try {
-                    InlineParser::parse(1, $text);
+                    self::parse(1, $text);
                 } catch (OireMarkException) {
                     // An error at the end of a long line has to be found in proportional time too.
                 }
@@ -162,5 +165,13 @@ final class InlineParserTest extends TestCase
         yield 'language tags as links' => ['[lang a]:/b '];
         yield 'language spans inside each other' => ['[lang a]', '', '[/lang]'];
         yield 'blank brackets' => ['[ '];
+    }
+
+    /**
+     * @return list<InlineNode>
+     */
+    private static function parse(int $line, string $text): array
+    {
+        return (new InlineParser(new FeatureSet(OireMarkFeature::cases())))->parse($line, $text);
     }
 }

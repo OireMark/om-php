@@ -33,9 +33,11 @@ final readonly class Document
 {
     /**
      * @param list<BlockNode>       $blocks
-     * @param list<OireMarkFeature> $features The features the document was allowed to use
+     * @param list<OireMarkFeature> $features The features the document was allowed to use, after its own profile was
+     *                                        applied. Without Paragraphs, the document is a single line
      * @param list<OireMarkWarning> $warnings In the order of the document
-     * @param array<string, string> $meta     The values of the [meta] block by their keys
+     * @param array<string, string> $meta     The values of the [meta] block by their keys. Only keys that the
+     *                                        spec knows, and only values that are not blank
      * @param list<LinkDefinition>  $links    The named addresses, whether or not something uses them
      */
     public function __construct(

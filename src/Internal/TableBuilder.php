@@ -44,7 +44,7 @@ final class TableBuilder implements LeafBuilder
     private readonly TableGrid $grid;
     private ?ColumnAlignments $alignments = null;
 
-    public function __construct(private readonly int $line)
+    public function __construct(private readonly int $line, private readonly InlineParser $inline)
     {
         $this->grid = new TableGrid();
     }
@@ -81,7 +81,7 @@ final class TableBuilder implements LeafBuilder
             }
 
             $content = mb_ltrim(mb_substr($cell->text, $offset, null, '8bit'), self::WHITESPACE, '8bit');
-            $contents[] = InlineParser::collect($errors, Escapes::trimEnd($content));
+            $contents[] = $this->inline->collect($errors, Escapes::trimEnd($content));
             $spans[] = $span;
         }
 

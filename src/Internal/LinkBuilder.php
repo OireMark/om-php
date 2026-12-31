@@ -34,7 +34,7 @@ use OireMark\Node\Text;
  */
 final readonly class LinkBuilder
 {
-    public function __construct(private LineErrors $errors) {}
+    public function __construct(private FeatureSet $features, private LineErrors $errors) {}
 
     /**
      * @param list<string|InlineNode|Marker> $tokens  The tokens of the text
@@ -42,8 +42,8 @@ final readonly class LinkBuilder
      */
     public function buildLink(array $tokens, string $address): Link
     {
-        $content = MarkerPairer::build($this->errors->line, $tokens);
-        $target = Address::read($address, $this->errors);
+        $content = MarkerPairer::build($tokens, $this->features, $this->errors);
+        $target = Address::read($address, $this->features, $this->errors);
         $this->checkName($tokens, $content);
 
         return new Link($this->errors->line, $content, $target->url, $target->name, PlainText::isMention($content));
@@ -66,8 +66,8 @@ final readonly class LinkBuilder
      */
     public function buildImage(array $tokens, string $size, string $address): Image
     {
-        $content = MarkerPairer::build($this->errors->line, $tokens);
-        $target = Address::read($address, $this->errors);
+        $content = MarkerPairer::build($tokens, $this->features, $this->errors);
+        $target = Address::read($address, $this->features, $this->errors);
         $dimensions = ImageSize::read($size, $this->errors);
 
         return new Image(
