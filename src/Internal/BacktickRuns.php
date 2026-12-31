@@ -66,6 +66,16 @@ final readonly class BacktickRuns
     }
 
     /**
+     * Returns the offset after the code span that starts at an offset, or after the backticks if nothing closes them.
+     */
+    public function findEnd(int $offset): int
+    {
+        $length = strspn($this->text, '`', $offset);
+
+        return ($this->find($length, $offset + $length) ?? $offset) + $length;
+    }
+
+    /**
      * @return Generator<int, int> The lengths of the runs by their offsets
      */
     private static function read(string $text, int $from): Generator

@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use OireMark\Internal\Characters;
 use OireMark\Internal\PlainText;
 use OireMark\Node\BlockNode;
+use OireMark\Node\CellAlignment;
 use OireMark\Node\Code;
 use OireMark\Node\CodeBlock;
 use OireMark\Node\DefinitionEntry;
@@ -16,6 +17,7 @@ use OireMark\Node\DefinitionTerm;
 use OireMark\Node\Deleted;
 use OireMark\Node\Document;
 use OireMark\Node\Emphasis;
+use OireMark\Node\HeaderScope;
 use OireMark\Node\Heading;
 use OireMark\Node\Highlight;
 use OireMark\Node\HorizontalRule;
@@ -37,6 +39,9 @@ use OireMark\Node\ShortQuote;
 use OireMark\Node\Strong;
 use OireMark\Node\Subscript;
 use OireMark\Node\Superscript;
+use OireMark\Node\Table;
+use OireMark\Node\TableCell;
+use OireMark\Node\TableRow;
 use OireMark\Node\TaskState;
 use OireMark\Node\Text;
 use OireMark\Node\Underline;
@@ -104,6 +109,7 @@ final readonly class HtmlRenderer
             $block instanceof HorizontalRule => '<hr>',
             $block instanceof ItemList => $this->renderList($block),
             $block instanceof DefinitionList => $this->renderDefinitionList($block),
+            $block instanceof Table => $this->renderTable($block),
             $block instanceof Quote => $this->renderQuote($block),
             $block instanceof ShortQuote => $this->renderParent('blockquote', '', $block->paragraphs),
             $block instanceof Note => $this->renderNote($block),
@@ -179,6 +185,57 @@ final readonly class HtmlRenderer
             $entry instanceof LongDefinition => $this->renderParent('dd', '', $entry->blocks),
             default => throw new InvalidArgumentException(sprintf('There is no HTML for %s.', $entry::class)),
         };
+    }
+
+    private function renderTable(Table $table): string
+    {
+        $parts = array_filter([
+            $table->caption === null ? '' : $this->renderElement('caption', $table->caption),
+            $this->renderRows('thead', array_slice($table->rows, 0, $table->headerRows)),
+            $this->renderRows('tbody', array_slice($table->rows, $table->headerRows)),
+        ], static fn(string $part): bool => $part !== '');
+
+        return "<table>\n" . implode("\n", $parts) . "\n</table>";
+    }
+
+    /**
+     * Renders a part of a table, or nothing if it has no rows.
+     *
+     * @param list<TableRow> $rows
+     */
+    private function renderRows(string $name, array $rows): string
+    {
+        if ($rows === []) {
+            return '';
+        }
+
+        $html = array_map(
+            fn(TableRow $row): string => '<tr>' . implode('', array_map($this->renderCell(...), $row->cells)) . '</tr>',
+            $rows,
+        );
+
+        return "<{$name}>\n" . implode("\n", $html) . "\n</{$name}>";
+    }
+
+    private function renderCell(TableCell $cell): string
+    {
+        $name = $cell->scope === null ? 'td' : 'th';
+        $attributes = match ($cell->scope) {
+            HeaderScope::Column => ' scope="col"',
+            HeaderScope::Row => ' scope="row"',
+            null => '',
+        };
+        $attributes .= match ($cell->alignment) {
+            CellAlignment::Left => ' style="text-align: left"',
+            CellAlignment::Right => ' style="text-align: right"',
+            CellAlignment::Center => ' style="text-align: center"',
+            CellAlignment::Justify => ' style="text-align: justify"',
+            null => '',
+        };
+        $attributes .= $cell->columnSpan === 1 ? '' : " colspan=\"{$cell->columnSpan}\"";
+        $attributes .= $cell->rowSpan === 1 ? '' : " rowspan=\"{$cell->rowSpan}\"";
+
+        return "<{$name}{$attributes}>" . $this->renderInlines($cell->content) . "</{$name}>";
     }
 
     private function renderQuote(Quote $quote): string

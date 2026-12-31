@@ -35,6 +35,7 @@ enum LineKind
     case ListItem;
     case Term;
     case Definition;
+    case TableRow;
     case ShortQuote;
     case Text;
 }

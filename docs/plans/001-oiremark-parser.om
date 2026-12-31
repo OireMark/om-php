@@ -223,15 +223,17 @@ h3. Task 11: Parse tables
 
 h4. Files
 
-* Create: `src/Node/Table.php`, `src/Node/TableRow.php`, `src/Node/TableCell.php`, `src/Internal/TableBuilder.php`
+* Create: `src/Node/Table.php`, `src/Node/TableRow.php`, `src/Node/TableCell.php`, `src/Node/HeaderScope.php`, `src/Node/CellAlignment.php`
+* Create: `src/Internal/TableBuilder.php`, `RowSplitter.php`, `RawCell.php`, `CellSpan.php`, `TableGrid.php`, `ColumnAlignments.php`, `tests/TableTest.php`, and `tests/Internal/ColumnAlignmentsTest.php`
+* Modify: `src/Internal/BlockScanner.php`, `LineClassifier.php`, `LineKind.php`, `LineErrors.php`, `Container.php`, `ContainerStack.php`, `BacktickRuns.php`, `BracketPairs.php`, `ImageSize.php`, `Resolver.php`, `src/HtmlRenderer.php`
 
 h4. Steps
 
-* [ ] Split rows into cells, with pipes in code spans and escaped pipes left alone
-* [ ] Header rows, row headers, empty header cells and alignment
-* [ ] The grid with spans, and its two errors
-* [ ] Captions
-* [ ] `11-tables` passes
+* [x] Split rows into cells, with pipes in code spans and escaped pipes left alone
+* [x] Header rows, row headers, empty header cells and alignment
+* [x] The grid with spans, and its two errors
+* [x] Captions
+* [x] `11-tables` passes, except `tables-profile-basic` and `tables-caption-profile-basic`, which need profiles
 
 h3. Task 12: Read the metadata and apply profiles
 
@@ -392,6 +394,16 @@ Record every disagreement here, with the case or the section it concerns, and ho
 * [ ] *Brackets as an address in `[links]` (Section 7, "Named Addresses").* In a line `a: [b]`, it is open whether `[b]` is an address, another name, or neither. An ordinary URL never starts with a bracket, but the spec says so only about references. No case covers this. Suggested rule: an address in the block cannot start with `[`, so the line is an `invalid-nesting` error. The parser here works that way.
 * [ ] *Tags inside `[links]` (Section 7, "Named Addresses"; "Reserved for Future Versions").* Any line of another form is an `invalid-nesting` error, which the table lists before `block-tag-mid-line` and `reserved-tag`. So `[video]`, `[/video]` and `Text [/links]` give `invalid-nesting` inside the block, although reserved tags give `reserved-tag` in every other container. Only the closing tag of another block is a `mismatched-tag` error. And in `a: /b[/links]`, the tag is part of the address, so the block is never closed. No case covers this. Suggested rule: keep the text, say so in Section 7, and add cases. The parser here works that way.
 * [ ] *What happens to a link whose name is not defined (the guide, "Resolve").* The guide turns such a link back into text before it builds the table of contents. But an entry there reduces a link to its text even if the name is not defined (Section 18, "Rules"), and that is impossible once the link is gone. Suggested rule: let the guide keep the node without an address, and let the renderer write it as it was typed. The parser here works that way, so an application can also find such links in the tree.
+* [ ] *A column span over a slot that is filled from above (Section 11, "Cell Spans", "Width rule").* In `| a |{x2} b | c |` followed by `|{2} d |`, the second row has the right width, because one slot is filled and `d` counts as two. But `d` starts in the first column, and `b` is in the way of its second one. Neither the list of `invalid-span` errors nor the width rule covers this, and in HTML the two cells would overlap, which confuses screen readers. No case covers this. Suggested rule: a column span needs that many free slots next to each other, otherwise it is an `invalid-span` error on its row, unless the row has the wrong width anyway. The parser here works that way.
+* [ ] *Row spans that leave a row without a slot (Section 11, "Cell Spans"; the guide, "Tables" and "When Errors Become Certain").* The spec makes this an `invalid-span` error on the row containing the span, but no case covers it, and the guide leaves it out: its algorithm accepts such a row and then expects a next row without cells. If spans from several rows fill the slots together, it is also open which row is meant. Suggested rule: the error is certain on the row that takes the last free slot, and is reported there. Add it to the guide, and add cases. The parser here works that way.
+* [ ] *Several row spans that reach too far (Section 11, "Cell Spans"; the guide, "When Errors Become Certain").* If spans in several rows reach past the header rows or past the last row, all these errors become certain on the same line and have the same ID, so the table of errors does not decide which row is reported. No case covers this. Suggested rule: of errors with the same ID, the one with the lowest line number is reported. The parser here works that way.
+* [ ] *A delimiter alone on its line (Section 11, "Rows").* A line `|` or `||` starts with a delimiter, so it is a row, but the delimiter at the end of a row never creates an empty cell. It is open whether such a row has a cell. No case covers this. Suggested rule: the first delimiter always opens a cell, so the lines are the same as `| |` and `|| ||`. The parser here works that way.
+* [ ] *Three or more delimiters in a row (Section 11, "Rows").* It is open how `| a ||| b |` is read. No case covers this. Suggested rule: from left to right, two at a time, so there is an empty header cell between `a` and `b`. The parser here works that way.
+* [ ] *What belongs to the braces of a span (Section 11, "Cell Spans").* It is open what `|{2 a | b}`, `|{2\} a |` and a brace in a code span are. No case covers this. Suggested rule: the braces need a closing one in the same cell that is neither escaped nor in a code span. Without it, the opening brace is text. Everything between them that is not a span is an error, empty braces included. The parser here works that way.
+* [ ] *How large a span may be (Section 11, "Cell Spans").* The spec sets no limit, and does not mention leading zeros. Browsers cut `colspan` at 1000 and `rowspan` at 65534, so a table with larger spans falls apart there. No case covers this. Suggested rule: as for image sizes, at most nine digits, not counting leading zeros, which are accepted. A longer number is an `invalid-span` error. The limits of browsers would be stricter and more useful. The parser here allows nine digits.
+* [ ] *An escaped delimiter in an address (Section 11, "Cell Content"; Section 6, "Where Escapes Do Not Apply").* In a cell, `[a]:/b\|c` needs the backslash so that the delimiter does not split the cell. But escapes are not processed in an address, so the backslash becomes part of it. No case covers this. Suggested rule: keep the text, and say in Section 11 that an address needs `%7C` for this character. The parser here works that way.
+* [ ] *When a header cell is empty (Section 11, "Empty Header Cells").* It is open whether `|| \ ||` and `||> ||` are empty. No case covers this. Suggested rule: a cell is empty if nothing is left after its alignment marker, its span and the spaces and tabs around its content. So the second one is empty, and keeps the alignment of its column, and the first one is a header cell with a non-breaking space. The parser here works that way.
+* [ ] *Speed of the grid (the guide, "Tables" and "Linear time").* The guide keeps a counter for each column and goes through all of them in every row. A document can write one wide row and many rows of one cell below it, or a span of a billion columns in a few characters, so this takes far more than proportional time and memory. Suggested rule: let the guide keep only the ranges of columns that are free in the next row, all of which that row has to fill, and warn about alignments that are stored per column. The parser here works that way.
 
 h2. After this plan
 

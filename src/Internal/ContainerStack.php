@@ -130,6 +130,8 @@ final class ContainerStack
     /**
      * Closes the innermost container, if there is one.
      *
+     * @throws OireMarkException If the container lacks the content it needs
+     *
      * @return LeafBuilder|null The block that the container belongs to, if the next lines can continue it
      */
     public function close(): ?LeafBuilder

@@ -134,14 +134,7 @@ final class BracketPairs
             return $offset + 2;
         }
 
-        if ($this->text[$offset] !== '`') {
-            return $offset + 1;
-        }
-
-        $length = strspn($this->text, '`', $offset);
-        $closing = $this->backticks->find($length, $offset + $length);
-
-        return ($closing ?? $offset) + $length;
+        return $this->text[$offset] === '`' ? $this->backticks->findEnd($offset) : $offset + 1;
     }
 
     private function findSpecial(int $offset, int $end): int

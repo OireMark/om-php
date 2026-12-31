@@ -81,6 +81,10 @@ final class LineClassifier
             return self::splitMarker($number, $kind, $text, $matches[0]);
         }
 
+        if ($text[0] === '|') {
+            return new Line($number, LineKind::TableRow, $text, $text);
+        }
+
         if (preg_match('/^>(?=[ \\t]|$)/D', $text) === 1) {
             return self::splitMarker($number, LineKind::ShortQuote, $text, '>');
         }

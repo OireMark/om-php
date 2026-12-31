@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OireMark\Internal;
 
 use Closure;
+use OireMark\Exception\OireMarkException;
 use OireMark\Node\BlockNode;
 
 /**
@@ -67,6 +68,8 @@ final class Container
                 true,
             ),
             TagName::Note => in_array($block, [LineKind::Text, LineKind::ListItem], true),
+            // Exactly one table. While its rows are read, it is not in the container yet.
+            TagName::Table => $block === LineKind::TableRow && $this->isEmpty(),
             default => false,
         };
     }
@@ -81,6 +84,9 @@ final class Container
         return $this->blocks === [];
     }
 
+    /**
+     * @throws OireMarkException If the container lacks the content it needs
+     */
     public function build(): BlockNode|LeafBuilder|null
     {
         return ($this->build)($this->blocks);

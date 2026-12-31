@@ -32,7 +32,9 @@ final readonly class ImageSize
 {
     /** The number of digits is limited, because integers are, here and in browsers. */
     private const string NUMBER = '0*+([1-9][0-9]{0,8})';
-    private const string SIZE = '/^\\{(?=[^}])(?:' . self::NUMBER . ')?(?:x' . self::NUMBER . ')?\\}$/D';
+
+    /** The span of a table cell is written in the same way. */
+    public const string PATTERN = '/^\\{(?=[^}])(?:' . self::NUMBER . ')?(?:x' . self::NUMBER . ')?\\}$/D';
 
     private function __construct(
         public ?int $width,
@@ -48,7 +50,7 @@ final readonly class ImageSize
             return new self(null, null);
         }
 
-        if (preg_match(self::SIZE, $source, $matches, PREG_UNMATCHED_AS_NULL) !== 1) {
+        if (preg_match(self::PATTERN, $source, $matches, PREG_UNMATCHED_AS_NULL) !== 1) {
             $errors->add(ErrorId::InvalidImageSize, 'The size of an image must look like {300x200}, {300} or {x200}.');
 
             return new self(null, null);

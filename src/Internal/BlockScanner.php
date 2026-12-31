@@ -13,6 +13,7 @@ use OireMark\Node\InlineNode;
 use OireMark\Node\More;
 use OireMark\Node\Note;
 use OireMark\Node\Quote;
+use OireMark\Node\Table;
 use OireMark\Node\Text;
 use OireMark\WarningId;
 
@@ -45,7 +46,6 @@ final class BlockScanner
     /** The tags that belong to later tasks of the plan. Until then they are text where they may stand. */
     private const array LATER_TAGS = [
         TagName::Meta,
-        TagName::Table,
         TagName::Footnotes,
         TagName::Contents,
         TagName::Language,
@@ -113,7 +113,12 @@ final class BlockScanner
         }
 
         $isAfterLinks = $this->links->isClosed();
-        $this->scanLine($line);
+
+        if ($this->leaf instanceof TableBuilder && $line->kind !== LineKind::TableRow) {
+            $this->scanLineAfterRow($line, $this->leaf);
+        } else {
+            $this->scanLine($line);
+        }
 
         // The spec lists this error last, so everything else that is wrong with the line has been reported by now.
         if ($isAfterLinks && !LinksBlock::isAllowedAfter($line)) {
@@ -122,6 +127,24 @@ final class BlockScanner
                 $line->number,
                 'Only comments and the block [fn] can follow the block [links], which belongs at the end.',
             );
+        }
+    }
+
+    /**
+     * Scans a line that ends a table, unless it opens a comment. If a row span reaches past the last row, that becomes
+     * certain here, so it has to be compared with what is wrong with the line itself.
+     *
+     * @throws OireMarkException
+     */
+    private function scanLineAfterRow(Line $line, TableBuilder $table): void
+    {
+        try {
+            $this->scanLine($line);
+        } catch (OireMarkException $exception) {
+            $errors = new LineErrors($line->number);
+            $errors->add($exception->id, $exception->getMessage(), $exception->documentLine);
+            $table->checkRowSpans($errors);
+            $errors->throwFirst();
         }
     }
 
@@ -146,6 +169,7 @@ final class BlockScanner
             LineKind::ListItem => $this->addListItem($line),
             LineKind::Term => $this->addTerm($line),
             LineKind::Definition => $this->addDefinition($line),
+            LineKind::TableRow => $this->addTableRow($line),
             LineKind::ShortQuote => $this->addQuoteLine($line),
             LineKind::Text => $this->addTextLine($line),
         };
@@ -279,11 +303,41 @@ final class BlockScanner
             return static fn(array $blocks): Note => new Note($number, $blocks, $title);
         }
 
+        if ($tag === TagName::Table) {
+            return self::createTableBuilder($number, $title);
+        }
+
         if ($title === null) {
             throw new OireMarkException(ErrorId::MoreWithoutTitle, $number, 'The tag [more] needs a title.');
         }
 
         return static fn(array $blocks): More => new More($number, $title, $blocks);
+    }
+
+    /**
+     * Returns the function that gives the table in a [table] block its caption.
+     *
+     * @param list<InlineNode>|null $caption
+     *
+     * @throws OireMarkException
+     *
+     * @return Closure(list<BlockNode>): Table
+     */
+    private static function createTableBuilder(int $line, ?array $caption): Closure
+    {
+        if ($caption === null) {
+            throw new OireMarkException(ErrorId::TableWithoutTitle, $line, 'The tag [table] needs a caption.');
+        }
+
+        return static function(array $blocks) use ($line, $caption): Table {
+            $table = $blocks[0] ?? null;
+
+            if (!$table instanceof Table) {
+                throw new OireMarkException(ErrorId::TableWithoutRows, $line, 'There is no table in the block [table].');
+            }
+
+            return new Table($line, $table->rows, $table->headerRows, $caption);
+        };
     }
 
     /**
@@ -432,6 +486,23 @@ final class BlockScanner
         }
 
         return $list;
+    }
+
+    /**
+     * @throws OireMarkException
+     */
+    private function addTableRow(Line $line): void
+    {
+        $this->containers->checkNesting(LineKind::TableRow, $line->number);
+        $table = $this->leaf instanceof TableBuilder ? $this->leaf : new TableBuilder($line->number);
+        $errors = new LineErrors($line->number);
+        $table->addRow($line->text, $errors);
+        $errors->throwFirst();
+
+        if ($this->leaf !== $table) {
+            $this->closeLeaf();
+            $this->leaf = $table;
+        }
     }
 
     /**

@@ -25,8 +25,8 @@ use OireMark\Exception\OireMarkException;
  */
 
 /**
- * Collects the errors that are found in the same line, and throws the one that the spec lists first (Section 22,
- * "Errors").
+ * Collects the errors that become certain on the same line, and throws the one that the spec lists first (Section 22,
+ * "Errors"). Of two errors with the same ID, the one that was added first counts.
  *
  * @internal
  */
@@ -34,14 +34,22 @@ final class LineErrors
 {
     private ?ErrorId $id = null;
     private string $message = '';
+    private int $reportedLine;
 
-    public function __construct(public readonly int $line) {}
+    public function __construct(public readonly int $line)
+    {
+        $this->reportedLine = $line;
+    }
 
-    public function add(ErrorId $id, string $message): void
+    /**
+     * @param int|null $line The line to report, if the error is in an earlier line
+     */
+    public function add(ErrorId $id, string $message, ?int $line = null): void
     {
         if ($this->id === null || self::rank($id) < self::rank($this->id)) {
             $this->id = $id;
             $this->message = $message;
+            $this->reportedLine = $line ?? $this->line;
         }
     }
 
@@ -51,7 +59,7 @@ final class LineErrors
     public function throwFirst(): void
     {
         if ($this->id !== null) {
-            throw new OireMarkException($this->id, $this->line, $this->message);
+            throw new OireMarkException($this->id, $this->reportedLine, $this->message);
         }
     }
 

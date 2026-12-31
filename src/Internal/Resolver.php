@@ -26,6 +26,9 @@ use OireMark\Node\Paragraph;
 use OireMark\Node\Quote;
 use OireMark\Node\ShortDefinition;
 use OireMark\Node\ShortQuote;
+use OireMark\Node\Table;
+use OireMark\Node\TableCell;
+use OireMark\Node\TableRow;
 use OireMark\WarningId;
 
 /**
@@ -118,6 +121,7 @@ final class Resolver
                 $block->line,
                 array_map($this->resolveEntry(...), $block->entries),
             ),
+            $block instanceof Table => $this->resolveTable($block),
             $block instanceof ShortQuote => new ShortQuote(
                 $block->line,
                 array_map($this->resolveParagraph(...), $block->paragraphs),
@@ -168,6 +172,27 @@ final class Resolver
             $entry instanceof LongDefinition => new LongDefinition($entry->line, $this->resolveBlocks($entry->blocks)),
             default => throw new InvalidArgumentException(sprintf('Names in %s are not resolved.', $entry::class)),
         };
+    }
+
+    private function resolveTable(Table $table): Table
+    {
+        // The caption comes first in the document, and so do the warnings about it.
+        $caption = $table->caption === null ? null : $this->resolveInlines($table->caption);
+        $rows = array_map(
+            fn(TableRow $row): TableRow => new TableRow($row->line, array_map($this->resolveCell(...), $row->cells)),
+            $table->rows,
+        );
+
+        return new Table($table->line, $rows, $table->headerRows, $caption);
+    }
+
+    private function resolveCell(TableCell $cell): TableCell
+    {
+        $content = $this->resolveInlines($cell->content);
+
+        return $content === $cell->content
+            ? $cell
+            : new TableCell($cell->line, $content, $cell->scope, $cell->alignment, $cell->columnSpan, $cell->rowSpan);
     }
 
     private function resolveQuote(Quote $quote): Quote

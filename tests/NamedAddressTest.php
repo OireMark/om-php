@@ -113,6 +113,15 @@ final class NamedAddressTest extends TestCase
         yield 'term' => ["; [a]:[n]\n: A", "<dl>\n<dt>%s</dt>\n<dd>A</dd>\n</dl>"];
         yield 'definition' => ["; A\n: [a]:[n]", "<dl>\n<dt>A</dt>\n<dd>%s</dd>\n</dl>"];
         yield 'long definition' => ["[def A]\n[a]:[n]\n[/def]", "<dl>\n<dt>A</dt>\n<dd>\n<p>%s</p>\n</dd>\n</dl>"];
+        yield 'table cell' => ['|{2} [a]:[n] |', "<table>\n<tbody>\n<tr><td colspan=\"2\">%s</td></tr>\n</tbody>\n</table>"];
+        yield 'header cell' => [
+            '||> [a]:[n] ||',
+            "<table>\n<thead>\n<tr><th scope=\"col\" style=\"text-align: right\">%s</th></tr>\n</thead>\n</table>",
+        ];
+        yield 'caption of a table' => [
+            "[table [a]:[n]]\n| b |\n[/table]",
+            "<table>\n<caption>%s</caption>\n<tbody>\n<tr><td>b</td></tr>\n</tbody>\n</table>",
+        ];
         yield 'block in a block' => [
             "[more A]\n[quote]\n[a]:[n]\n[/quote]\n[/more]",
             "<details>\n<summary>A</summary>\n<blockquote>\n<p>%s</p>\n</blockquote>\n</details>",
