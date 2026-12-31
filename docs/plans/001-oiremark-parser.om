@@ -135,7 +135,7 @@ h4. Steps
 
 * [ ] Classify lines in the guide's order, with any number of spaces or tabs after a marker
 * [ ] Generate IDs from the inline tree, reserve custom IDs first, and add suffixes
-* [ ] Update the submodule to the commit that settles lowercasing (see "Findings for the spec")
+* [x] Update the submodule to the commit that settles lowercasing (see "Findings for the spec")
 * [ ] Let the application supply its own function for IDs, with unit tests: an empty result, whitespace, two equal results, a custom ID, and the language from the metadata
 * [ ] `03-headings` passes, except cases that need links, images or footnotes
 
@@ -328,7 +328,7 @@ h2. Findings for the spec
 
 Record every disagreement here, with the case or the section it concerns, and how it was settled.
 
-* [ ] *Lowercasing in generated IDs (Section 3).* The spec asks for "the default Unicode mapping", but languages differ. For the heading `ΟΔΟΣ`, PHP and JavaScript give `οδος`, and .NET gives `οδοσ`. For `İ`, PHP and JavaScript give two characters, and .NET leaves the letter as it is. Agreed rule: map each character on its own with Unicode's simple lowercase mapping, which gives `οδοσ` and `i`. In PHP that is `MB_CASE_LOWER_SIMPLE`. Pull request 6 in `om-spec` adds it.
+* [x] *Lowercasing in generated IDs (Section 3).* The spec asks for "the default Unicode mapping", but languages differ. For the heading `ΟΔΟΣ`, PHP and JavaScript give `οδος`, and .NET gives `οδοσ`. For `İ`, PHP and JavaScript give two characters, and .NET leaves the letter as it is. Agreed rule: map each character on its own with Unicode's simple lowercase mapping, which gives `οδοσ` and `i`. In PHP that is `MB_CASE_LOWER_SIMPLE`. Pull request 6 in `om-spec` added it.
 
 h2. After this plan
 
