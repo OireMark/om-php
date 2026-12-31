@@ -10,6 +10,7 @@ use OireMark\Node\Code;
 use OireMark\Node\Deleted;
 use OireMark\Node\Document;
 use OireMark\Node\Emphasis;
+use OireMark\Node\Heading;
 use OireMark\Node\Highlight;
 use OireMark\Node\InlineNode;
 use OireMark\Node\Inserted;
@@ -65,8 +66,17 @@ final class HtmlRenderer
     {
         return match (true) {
             $block instanceof Paragraph => '<p>' . $this->renderInlines($block->content) . '</p>',
+            $block instanceof Heading => $this->renderHeading($block),
             default => throw new InvalidArgumentException(sprintf('There is no HTML for %s.', $block::class)),
         };
+    }
+
+    private function renderHeading(Heading $heading): string
+    {
+        $id = $heading->id();
+        $attributes = $id === null ? '' : ' id="' . self::escape($id) . '"';
+
+        return "<h{$heading->level}{$attributes}>" . $this->renderInlines($heading->content) . "</h{$heading->level}>";
     }
 
     /**

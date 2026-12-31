@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace OireMark;
 
+use Closure;
 use InvalidArgumentException;
 use OireMark\Exception\OireMarkException;
 use OireMark\Internal\BlockScanner;
+use OireMark\Internal\IdAssigner;
 use OireMark\Internal\LineReader;
+use OireMark\Internal\Slugger;
+use OireMark\Internal\WarningCollector;
 use OireMark\Node\Document;
+use UnexpectedValueException;
 
 /**
  * OmPHP, a parser for the OireMark markup language
@@ -38,20 +43,30 @@ final readonly class OireMarkParser
 {
     /** @var list<OireMarkFeature> */
     private array $features;
+    private Slugger $slugger;
 
     /**
-     * @param OireMarkProfile|null       $profile  What documents may use. The full profile if nothing is given
-     * @param list<OireMarkFeature>|null $features The features to allow instead of those of a profile
+     * The slugger makes the ID of a heading from the heading's text and the language of the document, which is null
+     * if the document does not name one. The parser replaces whitespace in the result with hyphens and keeps the
+     * IDs unique. Headings with a custom ID are not passed to the slugger.
+     *
+     * @param OireMarkProfile|null                        $profile  What documents may use. By default, everything
+     * @param list<OireMarkFeature>|null                  $features What to allow instead of the features of a profile
+     * @param (Closure(string, string|null): string)|null $slugger  By default, IDs are made as the spec says
      *
      * @throws InvalidArgumentException If both a profile and features are given
      */
-    public function __construct(?OireMarkProfile $profile = null, ?array $features = null)
-    {
+    public function __construct(
+        ?OireMarkProfile $profile = null,
+        ?array $features = null,
+        ?Closure $slugger = null,
+    ) {
         if ($profile !== null && $features !== null) {
             throw new InvalidArgumentException('Give the parser a profile or a list of features, not both.');
         }
 
         $this->features = $features ?? ($profile ?? OireMarkProfile::Full)->features();
+        $this->slugger = new Slugger($slugger);
     }
 
     /**
@@ -59,11 +74,17 @@ final readonly class OireMarkParser
      *
      * @param string $input The document in UTF-8
      *
-     * @throws OireMarkException With the first error, if the document is not valid
+     * @throws OireMarkException        With the first error, if the document is not valid
+     * @throws UnexpectedValueException If the slugger returns invalid UTF-8
      */
     public function parse(string $input): Document
     {
-        return new Document((new BlockScanner())->scan(LineReader::read($input)), $this->features);
+        $ids = new IdAssigner($this->slugger);
+        $warnings = new WarningCollector();
+        $blocks = (new BlockScanner($ids, $warnings))->scan(LineReader::read($input));
+
+        // The language stays unknown until the parser reads [meta].
+        return new Document($ids->assign($blocks, null), $this->features, $warnings->all());
     }
 
     /**
@@ -71,7 +92,8 @@ final readonly class OireMarkParser
      *
      * @param string $input The document in UTF-8
      *
-     * @throws OireMarkException With the first error, if the document is not valid
+     * @throws OireMarkException        With the first error, if the document is not valid
+     * @throws UnexpectedValueException If the slugger returns invalid UTF-8
      */
     public function toHtml(string $input): OireMarkResult
     {

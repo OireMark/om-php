@@ -7,6 +7,7 @@ namespace OireMark\Internal;
 use OireMark\Exception\OireMarkException;
 use OireMark\Node\BlockNode;
 use OireMark\Node\InlineNode;
+use OireMark\WarningId;
 
 /**
  * OmPHP, a parser for the OireMark markup language
@@ -34,13 +35,13 @@ use OireMark\Node\InlineNode;
  */
 final class BlockScanner
 {
-    private const string WHITESPACE = " \t";
-
     /** @var list<BlockNode> */
     private array $blocks = [];
 
     /** The paragraph that the next line of text continues. */
     private ?ParagraphBuilder $paragraph = null;
+
+    public function __construct(private readonly IdAssigner $ids, private readonly WarningCollector $warnings) {}
 
     /**
      * @param iterable<int, string> $lines The lines by their numbers
@@ -52,7 +53,7 @@ final class BlockScanner
     public function scan(iterable $lines): array
     {
         foreach ($lines as $number => $line) {
-            $this->scanLine($number, mb_trim($line, self::WHITESPACE, '8bit'));
+            $this->scanLine(LineClassifier::classify($number, $line));
         }
 
         $this->closeParagraph();
@@ -60,15 +61,48 @@ final class BlockScanner
         return $this->blocks;
     }
 
-    private function scanLine(int $number, string $line): void
+    /**
+     * @throws OireMarkException
+     */
+    private function scanLine(Line $line): void
     {
-        if ($line === '') {
-            $this->closeParagraph();
+        match ($line->kind) {
+            LineKind::Blank => $this->closeParagraph(),
+            LineKind::Heading => $this->addHeading($line),
+            LineKind::Text => $this->addTextLine($line),
+        };
+    }
 
-            return;
+    /**
+     * @throws OireMarkException
+     */
+    private function addHeading(Line $line): void
+    {
+        $this->closeParagraph();
+        $heading = HeadingParser::parse($line);
+
+        if ($heading->customId !== null) {
+            $this->ids->reserveCustomId($heading->customId, $line->number);
         }
 
-        $this->addText($number, InlineParser::parse($number, $line));
+        if (PlainText::of($heading->content) === '') {
+            $this->warnings->add(WarningId::EmptyHeading, $line->number, 'The heading has no text.');
+        }
+
+        $this->blocks[] = $heading;
+    }
+
+    private function addTextLine(Line $line): void
+    {
+        if (LineClassifier::isHeadingWithoutSpace($line->text)) {
+            $this->warnings->add(
+                WarningId::HeadingMissingSpace,
+                $line->number,
+                'This is not a heading, because there is no space after the marker.',
+            );
+        }
+
+        $this->addText($line->number, InlineParser::parse($line->number, $line->text));
     }
 
     /**

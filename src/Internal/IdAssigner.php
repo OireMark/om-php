@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OireMark\Internal;
+
+use OireMark\ErrorId;
+use OireMark\Exception\OireMarkException;
+use OireMark\Node\BlockNode;
+use OireMark\Node\Heading;
+use UnexpectedValueException;
+
+/**
+ * OmPHP, a parser for the OireMark markup language
+ * Copyright © 2026 André Polykanine, Oire Software, https://oire.org/
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * Keeps the IDs of one document unique (Section 3 of the spec, "Unique IDs"). Each assigner is used once.
+ *
+ * Fixed IDs are reserved during the scan. All others are generated after it, so a fixed ID wins wherever it is.
+ *
+ * @internal
+ */
+final class IdAssigner
+{
+    /** @var array<array-key, true> */
+    private array $taken = [];
+
+    /** @var array<array-key, int> The first suffix that can still be free, by the ID it is added to */
+    private array $nextSuffixes = [];
+
+    public function __construct(private readonly Slugger $slugger) {}
+
+    /**
+     * @throws OireMarkException If another heading has the same custom ID
+     */
+    public function reserveCustomId(string $id, int $line): void
+    {
+        if (isset($this->taken[$id])) {
+            throw new OireMarkException(
+                ErrorId::DuplicateId,
+                $line,
+                sprintf('Another heading already has the ID "%s".', $id),
+            );
+        }
+
+        $this->taken[$id] = true;
+    }
+
+    /**
+     * Gives an ID to every block that needs one and has none.
+     *
+     * @param list<BlockNode> $blocks
+     * @param string|null     $language The language of the document, if it is known
+     *
+     * @throws UnexpectedValueException If the application's function for IDs returns invalid UTF-8
+     *
+     * @return list<BlockNode>
+     */
+    public function assign(array $blocks, ?string $language): array
+    {
+        return array_map(
+            fn(BlockNode $block): BlockNode => $block instanceof Heading && $block->customId === null
+                ? $block->withGeneratedId($this->take($this->slugger->slug(PlainText::of($block->content), $language)))
+                : $block,
+            $blocks,
+        );
+    }
+
+    /**
+     * Takes an ID, with the first free suffix if somebody else has it.
+     */
+    private function take(string $wanted): string
+    {
+        $id = $wanted;
+
+        if (isset($this->taken[$wanted])) {
+            // An ID is never given back, so the search goes on where the last one ended. Otherwise many equal
+            // headings would take time in proportion to the square of their number.
+            $suffix = $this->nextSuffixes[$wanted] ?? 2;
+
+            while (isset($this->taken["{$wanted}-{$suffix}"])) {
+                ++$suffix;
+            }
+
+            $this->nextSuffixes[$wanted] = $suffix + 1;
+            $id = "{$wanted}-{$suffix}";
+        }
+
+        $this->taken[$id] = true;
+
+        return $id;
+    }
+}

@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use OireMark\HtmlRenderer;
 use OireMark\Node\BlockNode;
 use OireMark\Node\Document;
+use OireMark\Node\Heading;
 use OireMark\Node\InlineNode;
 use OireMark\Node\Paragraph;
 use OireMark\Node\Text;
@@ -38,6 +39,16 @@ final class HtmlRendererTest extends TestCase
     public function testInvalidUtf8DoesNotMakeTextDisappear(): void
     {
         self::assertSame("<p>a\u{FFFD}b</p>", self::render(new Paragraph(1, [new Text(1, "a\xFFb")])));
+    }
+
+    public function testHeadingWithoutIdHasNoAttribute(): void
+    {
+        self::assertSame('<h3>a</h3>', self::render(new Heading(1, 3, [new Text(1, 'a')])));
+    }
+
+    public function testIdIsEscaped(): void
+    {
+        self::assertSame('<h1 id="&quot;&lt;">a</h1>', self::render(new Heading(1, 1, [new Text(1, 'a')], '"<')));
     }
 
     public function testUnknownBlockIsRefused(): void

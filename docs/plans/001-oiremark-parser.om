@@ -130,14 +130,16 @@ h3. Task 5: Parse headings and give them IDs
 h4. Files
 
 * Create: `src/Node/Heading.php`, `src/Internal/LineClassifier.php`, `src/Internal/Slugger.php`, `src/Internal/IdAssigner.php`
+* Create: `src/Internal/Line.php`, `LineKind.php`, `HeadingParser.php`, `PlainText.php`, `Escapes.php`, `WarningCollector.php`, and `tests/HeadingTest.php`
+* Modify: `src/OireMarkParser.php`, `src/HtmlRenderer.php`, `src/Internal/BlockScanner.php`
 
 h4. Steps
 
-* [ ] Classify lines in the guide's order, with any number of spaces or tabs after a marker
-* [ ] Generate IDs from the inline tree, reserve custom IDs first, and add suffixes
+* [x] Classify lines in the guide's order, with any number of spaces or tabs after a marker
+* [x] Generate IDs from the inline tree, reserve custom IDs first, and add suffixes
 * [x] Update the submodule to the commit that settles lowercasing (see "Findings for the spec")
-* [ ] Let the application supply its own function for IDs, with unit tests: an empty result, whitespace, two equal results, a custom ID, and the language from the metadata
-* [ ] `03-headings` passes, except cases that need links, images or footnotes
+* [x] Let the application supply its own function for IDs, with unit tests: an empty result, whitespace, two equal results, a custom ID, and the language from the metadata (that last test is written, but incomplete until Task 12)
+* [x] `03-headings` passes, except cases that need links, images, footnotes or profiles
 
 h3. Task 6: Parse containers and simple blocks
 
@@ -230,9 +232,10 @@ h4. Files
 h4. Steps
 
 * [ ] Read `[meta]` before the profile applies, and warn about unknown keys
+* [ ] Pass the `lang` value to `IdAssigner::assign()`, which gets null until then, and turn on `HeadingTest::testSluggerGetsLanguageOfDocument` by removing its `markTestIncomplete` branch
 * [ ] Combine the parser's features with the document's profile, so that the document can only narrow them
 * [ ] The `inline` profile: one line, no paragraph around it
-* [ ] `01-meta` and `23-profiles` pass, except cases that need later tasks
+* [ ] `01-meta`, `23-profiles` and `headings-profile-basic` pass, except cases that need later tasks
 * [ ] Unit tests for custom sets of features
 
 h3. Task 13: Parse language spans and blocks
@@ -342,6 +345,10 @@ Record every disagreement here, with the case or the section it concerns, and ho
 * [ ] *Invalid UTF-8 after another error (Section 22, "Errors"; the guide, "Decode").* The spec reports the first error found from top to bottom. The guide validates the whole input before anything else, so for a document with `Text [note]` on line 1 and an invalid byte on line 5 it gives `invalid-utf8 5`, and the spec gives `block-tag-mid-line 1`. No case covers this. Suggested rule: keep the spec's text, let the guide check each line when its turn comes, and add a case. The parser here works that way.
 * [ ] *Which characters are whitespace at the ends of a line (Section 2, "Newline Significance" and "Line Preparation").* The spec does not name them. Section 5 defines whitespace by the Unicode White_Space property, but for the marker boundaries, and Section 6 says that a typed no-break space is preserved. So it is open whether a line that holds only a no-break space is blank, and whether one at the end of a line is removed. No case covers this. Suggested rule: only spaces and tabs count, as after a marker, here and wherever else the spec trims text (cells, `[meta]` values, addresses). The parser here works that way.
 * [ ] *The name of the line in an error (the guide, "Errors and Warnings").* The guide gives the exception a field `line`. In PHP, every exception already has a `line`, the one in the PHP code, and overwriting it makes logs point to the wrong place. Here the field is called `documentLine`. No case depends on it. Suggested rule: let the guide name the field `documentLine` where the platform's exceptions already have a line.
+* [ ] *What a custom ID may contain, and what may stand before it (Section 3, "Custom IDs").* The spec shows only `h2. My Section {#custom-id}`. Open are the characters of the ID, whether the space before the brace is required, and what happens to escapes, `{#}` and `{#two words}`. No case covers this. Suggested rule: `{#id}` counts only at the end of the line, with or without spaces and tabs before it. The ID is one or more characters other than whitespace (as in Section 5), braces, backslashes and backticks. Anything else, an escaped brace included, is text. The parser here works that way.
+* [ ] *A heading marker alone on its line (Section 3; Section 22, "Warnings").* Whitespace at the end of a line is removed first, so `h2. ` becomes `h2.`, which no space follows. By the text that is a paragraph with the warning `heading-missing-space`, and `empty-heading` is left for lines such as `h2. {#id}`. An author would rather expect an empty heading. No case covers this. Suggested rule: keep the text, say so in Section 3, and add a case. The parser here works that way.
+* [ ] *Whitespace in generated IDs (Section 3, rule 4, and "Custom ID Functions").* The spec does not say which characters are whitespace here. It matters for a no-break space: `h2. 10\ 000` gives `10-000` if it counts, and `10000` if it does not. No case covers this. Suggested rule: the definition in Section 5, the Unicode White_Space property. The parser here works that way.
+* [ ] *A custom ID that equals a footnote ID (Section 3, "Unique IDs").* Both are fixed, and only two identical custom IDs are an error. So `h2. A {#fn1}` in a document with footnote 1 gives two elements with the same ID. No case covers this. Suggested rule: `duplicate-id` on the heading. Not decided here yet, because footnotes come in Task 14.
 
 h2. After this plan
 
