@@ -162,14 +162,16 @@ h3. Task 7: Parse lists and task items
 
 h4. Files
 
-* Create: `src/Node/ItemList.php` (`List` is a reserved word in PHP), `src/Node/ListItem.php`, `src/Internal/ListBuilder.php`
+* Create: `src/Node/ItemList.php` (`List` is a reserved word in PHP), `src/Node/ListItem.php`, `src/Node/TaskState.php`, `src/Internal/ListBuilder.php`
+* Create: `src/Internal/ListMarker.php`, `OpenList.php`, `OpenItem.php`, `TaskBox.php`, `TextBuilder.php`, and `tests/ListTest.php`
+* Modify: `src/Internal/BlockScanner.php`, `LineClassifier.php`, `Line.php`, `Container.php`, `ContainerStack.php`, `src/Node/Document.php`, `src/HtmlRenderer.php`, `src/OireMarkParser.php`
 
 h4. Steps
 
-* [ ] Marker paths, explicit numbers, style hints and nesting
-* [ ] Task boxes, and the checkbox name from the document, the configuration or the symbol
-* [ ] `09-lists` passes
-* [ ] Unit test for the `taskLabel` option, an empty value included
+* [x] Marker paths, explicit numbers, style hints and nesting
+* [x] Task boxes, and the checkbox name from the document, the configuration or the symbol (the renderer reads the name from `Document::$meta`, which stays empty until Task 12)
+* [x] `09-lists` passes, except cases that need links, tables, definitions, footnotes, metadata or profiles
+* [x] Unit test for the `taskLabel` option, an empty value included
 
 h3. Task 8: Parse definition lists
 
@@ -236,6 +238,7 @@ h4. Steps
 
 * [ ] Read `[meta]` before the profile applies, and warn about unknown keys
 * [ ] Pass the `lang` value to `IdAssigner::assign()`, which gets null until then, and turn on `HeadingTest::testSluggerGetsLanguageOfDocument` by removing its `markTestIncomplete` branch
+* [ ] Pass the values of `[meta]` to the `meta` argument of `Document`, by their keys. `HtmlRenderer` already takes the names of task boxes from `task-label` there. Then the cases `lists-task-label-meta`, `-meta-wins`, `-meta-empty`, `-meta-empty-option` and `-plain` pass
 * [ ] Combine the parser's features with the document's profile, so that the document can only narrow them
 * [ ] The `inline` profile: one line, no paragraph around it
 * [ ] `01-meta`, `23-profiles` and `headings-profile-basic` pass, except cases that need later tasks
@@ -359,6 +362,10 @@ Record every disagreement here, with the case or the section it concerns, and ho
 * [ ] *When an unclosed block becomes certain (Section 22, "Errors"; the guide, "When Errors Become Certain").* Both say "at the end of its container or of the document". But when the closing tag of the outer block comes while the inner one is open, case `parsing-mismatched-inner-open` expects `mismatched-tag`, although `unclosed-block` comes first in the table. Suggested rule: an unclosed block becomes certain only at the end of the document, and the innermost open block is reported, which only the guide says so far. The parser here works that way.
 * [ ] *Profile or nesting first (Section 22, "Errors"; the guide, "Scan", steps 3 and 4).* For a heading inside a quote in the `basic` profile, the guide checks the profile first and gives `feature-not-in-profile`. The table in the spec lists `invalid-nesting` first. No case covers this. Suggested rule: keep the spec's order, and swap the steps in the guide. Not decided here yet, because profiles come in Task 12.
 * [ ] *A short quote without text (Section 12, "Paragraphs in Short Quotes").* The spec does not say what a single line `>` gives, or `>` before the first or after the last paragraph. No case covers this. Suggested rule: such lines add no empty paragraph, and a quote of nothing else is `<blockquote></blockquote>`. The parser here works that way.
+* [ ] *How long a list number may be (Section 9, "Starting Number").* The spec sets no limit, but integers have one, in parsers and in browsers, which read `start` and `value` as 32-bit numbers. No case covers this. Suggested rule: a number has at most nine digits, not counting leading zeros, and only the digits 0 to 9 count. A line with a longer number is text. The parser here works that way.
+* [ ] *Explicit numbers as a path (Section 9, "Nested Lists").* The rule that a nested marker needs a matching parent speaks of paths, and does not say how it applies to numbers, for example to `# a` followed by `1.1. b`, or `1. a` followed by `## b`. No case covers this. Suggested rule: each number counts as `#`, so both are valid. The parser here works that way. One result is that a line that starts with a date such as `31.12.2026. ` is a nested marker without a parent, so the whole document is an `invalid-nesting` error. The spec could warn authors about it and show the escape `31\.12.2026.`.
+* [ ] *A change of type between nested items (Section 9, "Nested Lists (Mixed Types)").* The spec says what a marker of a different type does at the top level only. It is open what `* a`, `** b`, `*# c` gives. No case covers this. Suggested rule: the marker has a matching parent, so it is valid. It ends the nested list and starts a new one in the same parent item, where a style hint is allowed again. The parser here works that way.
+* [ ] *Whitespace in a checkbox name (Section 9, "Checkbox Name").* A name made only of whitespace counts as not set, but the spec does not say which characters are whitespace. With only spaces and tabs, a no-break space would leave the checkbox without a name. No case covers this. Suggested rule: the definition in Section 5, the Unicode White_Space property. The parser here works that way.
 
 h2. After this plan
 

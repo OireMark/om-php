@@ -44,15 +44,20 @@ final readonly class OireMarkParser
     /** @var list<OireMarkFeature> */
     private array $features;
     private Slugger $slugger;
+    private HtmlRenderer $renderer;
 
     /**
      * The slugger makes the ID of a heading from the heading's text and the language of the document, which is null
      * if the document does not name one. The parser replaces whitespace in the result with hyphens and keeps the
      * IDs unique. Headings with a custom ID are not passed to the slugger.
      *
-     * @param OireMarkProfile|null                        $profile  What documents may use. By default, everything
-     * @param list<OireMarkFeature>|null                  $features What to allow instead of the features of a profile
-     * @param (Closure(string, string|null): string)|null $slugger  By default, IDs are made as the spec says
+     * Without a task label, or with a blank one, tasks are named by a symbol that needs no translation. The value of
+     * "task-label" in a document wins over the label given here.
+     *
+     * @param OireMarkProfile|null                        $profile   What documents may use. By default, everything
+     * @param list<OireMarkFeature>|null                  $features  What to allow instead of the features of a profile
+     * @param (Closure(string, string|null): string)|null $slugger   By default, IDs are made as the spec says
+     * @param string|null                                 $taskLabel The name of the checkboxes of tasks in the HTML
      *
      * @throws InvalidArgumentException If both a profile and features are given
      */
@@ -60,6 +65,7 @@ final readonly class OireMarkParser
         ?OireMarkProfile $profile = null,
         ?array $features = null,
         ?Closure $slugger = null,
+        ?string $taskLabel = null,
     ) {
         if ($profile !== null && $features !== null) {
             throw new InvalidArgumentException('Give the parser a profile or a list of features, not both.');
@@ -67,6 +73,7 @@ final readonly class OireMarkParser
 
         $this->features = $features ?? ($profile ?? OireMarkProfile::Full)->features();
         $this->slugger = new Slugger($slugger);
+        $this->renderer = new HtmlRenderer($taskLabel);
     }
 
     /**
@@ -99,6 +106,6 @@ final readonly class OireMarkParser
     {
         $document = $this->parse($input);
 
-        return new OireMarkResult((new HtmlRenderer())->render($document), $document->warnings);
+        return new OireMarkResult($this->renderer->render($document), $document->warnings);
     }
 }

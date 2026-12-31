@@ -32,6 +32,7 @@ enum LineKind
     case Fence;
     case Heading;
     case HorizontalRule;
+    case ListItem;
     case ShortQuote;
     case Text;
 }

@@ -10,9 +10,13 @@ use OireMark\Node\BlockNode;
 use OireMark\Node\Document;
 use OireMark\Node\Heading;
 use OireMark\Node\InlineNode;
+use OireMark\Node\ItemList;
+use OireMark\Node\ListItem;
 use OireMark\Node\Note;
 use OireMark\Node\Paragraph;
+use OireMark\Node\TaskState;
 use OireMark\Node\Text;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -57,6 +61,49 @@ final class HtmlRendererTest extends TestCase
         self::assertSame(
             "<div role=\"note\" class=\"note\">\n<p class=\"note-title\">a</p>\n</div>",
             self::render(new Note(1, [], [new Text(1, 'a')])),
+        );
+    }
+
+    #[DataProvider('provideTaskLabels')]
+    public function testTaskLabel(?string $fromDocument, ?string $fromApplication, string $expected): void
+    {
+        $list = new ItemList(1, false, [new ListItem(1, [new Text(1, 'a')], task: TaskState::Open)]);
+        $meta = $fromDocument === null ? [] : ['task-label' => $fromDocument];
+
+        self::assertSame(
+            "<ul>\n<li><input type=\"checkbox\" aria-label=\"{$expected}\" disabled> a</li>\n</ul>",
+            (new HtmlRenderer($fromApplication))->render(new Document([$list], [], meta: $meta)),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string|null, string|null, string}>
+     */
+    public static function provideTaskLabels(): iterable
+    {
+        yield 'nothing is set' => [null, null, '📝'];
+        yield 'application' => [null, 'Done', 'Done'];
+        yield 'document' => ['Готово', null, 'Готово'];
+        yield 'document wins' => ['Готово', 'Done', 'Готово'];
+        yield 'blank in the document' => [" \t", 'Done', 'Done'];
+        yield 'blank in both' => ['', "\u{A0}\n", '📝'];
+        yield 'plain text' => ['*A* & "b"', null, '*A* &amp; &quot;b&quot;'];
+    }
+
+    public function testDocumentDoesNotChangeLabelOfNextOne(): void
+    {
+        $renderer = new HtmlRenderer('Done');
+        $list = new ItemList(1, false, [new ListItem(1, [new Text(1, 'a')], task: TaskState::Done)]);
+        $renderer->render(new Document([$list], [], meta: ['task-label' => 'Fini']));
+
+        self::assertStringContainsString('aria-label="Done"', $renderer->render(new Document([$list], [])));
+    }
+
+    public function testStyleOfListIsEscaped(): void
+    {
+        self::assertSame(
+            "<ol type=\"&quot;\">\n<li>a</li>\n</ol>",
+            self::render(new ItemList(1, true, [new ListItem(1, [new Text(1, 'a')])], style: '"')),
         );
     }
 

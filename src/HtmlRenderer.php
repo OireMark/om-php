@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OireMark;
 
 use InvalidArgumentException;
+use OireMark\Internal\Characters;
 use OireMark\Node\BlockNode;
 use OireMark\Node\Code;
 use OireMark\Node\CodeBlock;
@@ -16,8 +17,10 @@ use OireMark\Node\Highlight;
 use OireMark\Node\HorizontalRule;
 use OireMark\Node\InlineNode;
 use OireMark\Node\Inserted;
+use OireMark\Node\ItemList;
 use OireMark\Node\Keyboard;
 use OireMark\Node\LineBreak;
+use OireMark\Node\ListItem;
 use OireMark\Node\More;
 use OireMark\Node\Note;
 use OireMark\Node\Paragraph;
@@ -26,6 +29,7 @@ use OireMark\Node\ShortQuote;
 use OireMark\Node\Strong;
 use OireMark\Node\Subscript;
 use OireMark\Node\Superscript;
+use OireMark\Node\TaskState;
 use OireMark\Node\Text;
 use OireMark\Node\Underline;
 
@@ -53,11 +57,26 @@ use OireMark\Node\Underline;
  *
  * @psalm-api
  */
-final class HtmlRenderer
+final readonly class HtmlRenderer
 {
+    private const string DEFAULT_TASK_LABEL = '📝';
+    private string $taskLabel;
+
+    /**
+     * @param string|null $taskLabel The name of the checkboxes of tasks, for documents that do not set one. The
+     *                               default is a symbol, because it needs no translation. A blank name counts as none
+     */
+    public function __construct(?string $taskLabel = null)
+    {
+        $this->taskLabel = $taskLabel === null || Characters::isBlank($taskLabel) ? self::DEFAULT_TASK_LABEL : $taskLabel;
+    }
+
     public function render(Document $document): string
     {
-        return $this->renderBlocks($document->blocks);
+        $taskLabel = $document->meta['task-label'] ?? '';
+        $renderer = Characters::isBlank($taskLabel) ? $this : new self($taskLabel);
+
+        return $renderer->renderBlocks($document->blocks);
     }
 
     /**
@@ -75,6 +94,7 @@ final class HtmlRenderer
             $block instanceof Heading => $this->renderHeading($block),
             $block instanceof CodeBlock => $this->renderCodeBlock($block),
             $block instanceof HorizontalRule => '<hr>',
+            $block instanceof ItemList => $this->renderList($block),
             $block instanceof Quote => $this->renderQuote($block),
             $block instanceof ShortQuote => $this->renderParent('blockquote', '', $block->paragraphs),
             $block instanceof Note => $this->renderNote($block),
@@ -101,6 +121,40 @@ final class HtmlRenderer
         $attributes = $block->language === null ? '' : ' class="language-' . self::escape($block->language) . '"';
 
         return "<pre><code{$attributes}>" . self::escape($block->code) . '</code></pre>';
+    }
+
+    private function renderList(ItemList $list): string
+    {
+        $name = $list->isOrdered ? 'ol' : 'ul';
+        $attributes = '';
+
+        if ($list->isOrdered) {
+            $attributes .= $list->start === 1 ? '' : " start=\"{$list->start}\"";
+            $attributes .= $list->style === null ? '' : ' type="' . self::escape($list->style) . '"';
+        }
+
+        $items = implode("\n", array_map($this->renderListItem(...), $list->items));
+
+        return "<{$name}{$attributes}>\n{$items}\n</{$name}>";
+    }
+
+    private function renderListItem(ListItem $item): string
+    {
+        $value = $item->value === null ? '' : " value=\"{$item->value}\"";
+        $lists = $item->lists === [] ? '' : "\n" . $this->renderBlocks($item->lists) . "\n";
+
+        return "<li{$value}>" . $this->renderTaskBox($item->task) . $this->renderInlines($item->content) . "{$lists}</li>";
+    }
+
+    private function renderTaskBox(?TaskState $task): string
+    {
+        if ($task === null) {
+            return '';
+        }
+
+        $checked = $task === TaskState::Done ? ' checked' : '';
+
+        return '<input type="checkbox" aria-label="' . self::escape($this->taskLabel) . "\"{$checked} disabled> ";
     }
 
     private function renderQuote(Quote $quote): string

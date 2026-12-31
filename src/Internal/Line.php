@@ -31,12 +31,22 @@ final readonly class Line
     /**
      * @param LineKind|Tag $kind   A tag, if it stands alone on the line
      * @param string       $text   The line without its marker, trimmed at both ends. For a tag, its argument or title
+     * @param string       $source The whole line, trimmed at both ends
      * @param string       $marker What makes the line more than text, such as "h2." or a code fence
      */
     public function __construct(
         public int $number,
         public LineKind|Tag $kind,
         public string $text,
+        public string $source,
         public string $marker = '',
     ) {}
+
+    /**
+     * Returns the line as text, for a marker that has no meaning where it stands.
+     */
+    public function asText(): self
+    {
+        return new self($this->number, LineKind::Text, $this->source, $this->source);
+    }
 }

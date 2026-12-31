@@ -41,13 +41,13 @@ final class LineClassifier
         $text = mb_trim($line, self::WHITESPACE, '8bit');
 
         if ($text === '') {
-            return new Line($number, LineKind::Blank, '');
+            return new Line($number, LineKind::Blank, '', '');
         }
 
         $tag = self::readTag($text);
 
         if ($tag !== null) {
-            return new Line($number, $tag, mb_substr($text, $tag->argumentOffset, -1, '8bit'));
+            return new Line($number, $tag, mb_substr($text, $tag->argumentOffset, -1, '8bit'), $text);
         }
 
         $fenceLength = strspn($text, '`');
@@ -66,14 +66,20 @@ final class LineClassifier
         }
 
         if (preg_match('/^-{3,}+$/D', $text) === 1) {
-            return new Line($number, LineKind::HorizontalRule, '', $text);
+            return new Line($number, LineKind::HorizontalRule, '', $text, $text);
+        }
+
+        $listMarker = ListMarker::find($text);
+
+        if ($listMarker !== null) {
+            return self::splitMarker($number, LineKind::ListItem, $text, $listMarker);
         }
 
         if (preg_match('/^>(?=[ \\t]|$)/D', $text) === 1) {
             return self::splitMarker($number, LineKind::ShortQuote, $text, '>');
         }
 
-        return new Line($number, LineKind::Text, $text);
+        return new Line($number, LineKind::Text, $text, $text);
     }
 
     /**
@@ -106,6 +112,6 @@ final class LineClassifier
     {
         $rest = mb_substr($text, mb_strlen($marker, '8bit'), null, '8bit');
 
-        return new Line($number, $kind, mb_ltrim($rest, self::WHITESPACE, '8bit'), $marker);
+        return new Line($number, $kind, mb_ltrim($rest, self::WHITESPACE, '8bit'), $text, $marker);
     }
 }

@@ -58,8 +58,8 @@ final class Container
                 [TagName::Meta, TagName::Footnotes, TagName::Links, TagName::Contents],
                 true,
             ),
-            TagName::Quote => in_array($block, [LineKind::Text, LineKind::Fence, TagName::Code], true),
-            TagName::Note => $block === LineKind::Text,
+            TagName::Quote => in_array($block, [LineKind::Text, LineKind::ListItem, LineKind::Fence, TagName::Code], true),
+            TagName::Note => in_array($block, [LineKind::Text, LineKind::ListItem], true),
             default => false,
         };
     }

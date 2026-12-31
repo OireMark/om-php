@@ -73,6 +73,14 @@ final class Characters
     }
 
     /**
+     * Tells whether a text is empty or consists of characters with the Unicode property White_Space.
+     */
+    public static function isBlank(string $text): bool
+    {
+        return preg_match('/^[\\p{Z}\\x{9}-\\x{D}\\x{85}]*+$/Du', $text) === 1;
+    }
+
+    /**
      * Tells whether a character is a letter, a combining mark or a number in any script.
      */
     public static function isLetterOrDigit(string $character): bool

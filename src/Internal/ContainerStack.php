@@ -58,17 +58,19 @@ final class ContainerStack
     }
 
     /**
-     * Checks whether one more level fits into the document.
+     * Checks whether more levels fit into the innermost container.
+     *
+     * @param int $levels One for a container, or the level of a list item
      *
      * @throws OireMarkException
      */
-    public function checkDepth(int $line): void
+    public function checkDepth(int $line, int $levels = 1): void
     {
-        if (count($this->open) >= self::MAX_DEPTH) {
+        if (count($this->open) + $levels > self::MAX_DEPTH) {
             throw new OireMarkException(
                 ErrorId::NestingTooDeep,
                 $line,
-                sprintf('Blocks cannot be nested more than %d levels deep.', self::MAX_DEPTH),
+                sprintf('Blocks and lists cannot be nested more than %d levels deep.', self::MAX_DEPTH),
             );
         }
     }

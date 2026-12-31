@@ -35,10 +35,12 @@ final readonly class Document
      * @param list<BlockNode>       $blocks
      * @param list<OireMarkFeature> $features The features the document was allowed to use
      * @param list<OireMarkWarning> $warnings In the order of the document
+     * @param array<string, string> $meta     The values of the [meta] block by their keys
      */
     public function __construct(
         public array $blocks,
         public array $features,
         public array $warnings = [],
+        public array $meta = [],
     ) {}
 }

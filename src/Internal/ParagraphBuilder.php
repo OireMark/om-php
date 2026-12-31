@@ -31,7 +31,7 @@ use Override;
  *
  * @internal
  */
-final class ParagraphBuilder implements LeafBuilder
+final class ParagraphBuilder implements TextBuilder
 {
     /** @var list<InlineNode> */
     private array $content;
@@ -46,9 +46,7 @@ final class ParagraphBuilder implements LeafBuilder
         $this->lastLine = $line;
     }
 
-    /**
-     * @param list<InlineNode> $content
-     */
+    #[Override]
     public function addLine(int $line, array $content): void
     {
         $this->content[] = new LineBreak($this->lastLine);

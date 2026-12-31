@@ -265,6 +265,14 @@ final class BlockTest extends TestCase
         yield 'fences that are too short' => ["````\n", "```\n"];
         yield 'lines of a short quote' => ['', "> a\n>\n"];
         yield 'blocks with an ID' => ['', "[note a]\n[/note]\n"];
+        yield 'long list marker' => ['', '*', ' a'];
+        yield 'long number of a list item' => ['', '1.', ' a'];
+        yield 'long digits of a list item' => ['', '1', '. a'];
+        yield 'list items' => ['', "1. a\nb\n"];
+        yield 'nested list items' => ['', "* a\n** b\n*# c\n"];
+        yield 'lists of different types' => ['', "* a\n# b\n"];
+        yield 'task box that nothing closes' => ['* [', ' '];
+        yield 'lines with a misplaced style hint' => ["# a\n", "#(A) b\n"];
         yield 'comments in a paragraph' => ['', "a\n[comment]\n[/comment]\n"];
     }
 

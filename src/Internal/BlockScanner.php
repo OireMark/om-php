@@ -116,6 +116,7 @@ final class BlockScanner
             LineKind::Fence => $this->openCode($kind, $line, $line->marker),
             LineKind::Heading => $this->addHeading($line),
             LineKind::HorizontalRule => $this->addRule($line),
+            LineKind::ListItem => $this->addListItem($line),
             LineKind::ShortQuote => $this->addQuoteLine($line),
             LineKind::Text => $this->addTextLine($line),
         };
@@ -258,6 +259,46 @@ final class BlockScanner
     /**
      * @throws OireMarkException
      */
+    private function addListItem(Line $line): void
+    {
+        $marker = ListMarker::read($line->marker);
+        $list = $this->leaf instanceof ListBuilder ? $this->leaf : null;
+        $continues = $list?->hasListFor($marker) === true;
+
+        // Only the first item of a list can have a style hint. Anywhere else it makes the line text.
+        if ($continues && $marker->hint !== null) {
+            $this->addTextLine($line->asText());
+
+            return;
+        }
+
+        $this->containers->checkDepth($line->number, $marker->depth());
+        $this->containers->checkNesting(LineKind::ListItem, $line->number);
+
+        if ($marker->depth() > 1 && $list?->hasParentFor($marker) !== true) {
+            throw new OireMarkException(
+                ErrorId::InvalidNesting,
+                $line->number,
+                sprintf('There is no list item above that "%s" could belong to.', $line->marker),
+            );
+        }
+
+        [$task, $text] = TaskBox::split($line->text);
+        $item = new OpenItem($line->number, InlineParser::parse($line->number, $text), $task);
+
+        if ($list !== null && ($continues || $marker->depth() > 1)) {
+            $list->addItem($marker, $item);
+
+            return;
+        }
+
+        $this->closeLeaf();
+        $this->leaf = new ListBuilder($marker, $item, $this->warnings);
+    }
+
+    /**
+     * @throws OireMarkException
+     */
     private function addQuoteLine(Line $line): void
     {
         $quote = $this->leaf;
@@ -299,7 +340,7 @@ final class BlockScanner
      */
     private function addText(int $number, array $content): void
     {
-        if ($this->leaf instanceof ParagraphBuilder) {
+        if ($this->leaf instanceof TextBuilder) {
             $this->leaf->addLine($number, $content);
 
             return;

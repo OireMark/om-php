@@ -114,6 +114,17 @@ final class OireMarkParserTest extends TestCase
         );
     }
 
+    public function testTaskLabelNamesCheckboxes(): void
+    {
+        $name = static fn(?string $label): string => (new OireMarkParser(taskLabel: $label))->toHtml('* [x] A')->html;
+        $html = "<ul>\n<li><input type=\"checkbox\" aria-label=\"%s\" checked disabled> A</li>\n</ul>";
+
+        self::assertSame(sprintf($html, '📝'), $name(null));
+        self::assertSame(sprintf($html, 'Done &amp; &quot;ready&quot;'), $name('Done & "ready"'));
+        self::assertSame(sprintf($html, '📝'), $name(''));
+        self::assertSame(sprintf($html, '📝'), $name(" \t\u{A0}"));
+    }
+
     public function testProfileAndFeaturesTogetherAreRefused(): void
     {
         $this->expectException(InvalidArgumentException::class);
