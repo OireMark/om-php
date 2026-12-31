@@ -24,12 +24,12 @@ h2. Done when
 
 * [x] Every case of the conformance suite in `spec/tests` passes, and the list of pending cases is empty
 * [x] `parse` returns a document tree, `toHtml` returns the HTML with the warnings, and an invalid document throws an `OireMarkException` with the spec's error ID and the line
-* [ ] A profile or a custom set of features restricts what a document may use
+* [x] A profile or a custom set of features restricts what a document may use
 * [x] Parsing time grows in proportion to the input, checked by tests with hostile input
 * [x] OmPHP converts this plan to HTML without an error or a warning
-* [ ] Every disagreement found in the spec, the guide or the tests is settled in `om-spec`, and the submodule points to the commit that settles it
-* [ ] The README covers installation, both calls, profiles, options, errors and warnings
-* [ ] All validation commands pass, and CI is green on PHP 8.4, 8.5 and 8.6
+* [ ] Every disagreement found in the spec, the guide or the tests is settled in `om-spec`, and the submodule points to the commit that settles it (the open entries under "Findings for the spec" wait for this)
+* [x] The README covers installation, both calls, profiles, options, errors and warnings
+* [ ] All validation commands pass, and CI is green on PHP 8.4, 8.5 and 8.6 (the commands pass; CI runs only when there is a pull request)
 
 h2. Validation commands
 
@@ -310,12 +310,17 @@ h4. Steps
 
 h3. Task 17: Write the documentation
 
+h4. Files
+
+* Create: `tests/ReadmeTest.php`, which runs the examples of the README
+* Modify: `README.md`, `CLAUDE.md`, `CHANGELOG.md`, and `tests/RandomDocumentTest.php`, which failed when it was asked for a single document and that one was not valid
+
 h4. Steps
 
-* [ ] README: installation, first example, profiles, options, errors, warnings, and the tree
-* [ ] README: which commit of the spec this version passes, and that the size of the input is for the application to limit
-* [ ] `CLAUDE.md`: what the next person needs to know
-* [ ] `CHANGELOG.md`: the first version
+* [x] README: installation, first example, profiles, options, errors, warnings, and the tree
+* [x] README: which commit of the spec this version passes, and that the size of the input is for the application to limit
+* [x] `CLAUDE.md`: what the next person needs to know
+* [x] `CHANGELOG.md`: the first version
 
 h2. Technical details
 
@@ -446,7 +451,7 @@ Record every disagreement here, with the case or the section it concerns, and ho
 * [ ] *What is left of a heading in its entry (Section 18, "Rules").* It is open what happens to a heading without text, such as `h2. [fn1]`: its entry is a link without a name, which a screen reader cannot announce usefully. It is also open whether the space before a reference stays in `h2. Results [fn1]`, and whether formatting around nothing but a reference stays as an empty element. No case covers this. Suggested rule: leave out headings whose text is empty or only whitespace, as the ID counts it, and remove nothing else than the text says. The parser here follows the text, so it lists such headings too, and keeps the spaces and the empty elements.
 * [ ] *A table of contents in a language block in expandable content (Section 13, "Allowed Content"; Section 21).* `[more]` cannot contain `[toc]`, but it can contain a `[lang]` block, which can. No case covers this. Suggested rule: the table in Section 21 speaks only of blocks directly inside each other, so this is allowed. The parser here works that way.
 * [ ] *Where the entries are kept (the guide, "Data Model").* The guide gives `TableOfContents` a range, a title and an ID, but no entries, although its stage "Resolve" collects them. Then every renderer would have to find and nest the headings again. Suggested rule: let the guide give the node its entries, each with the ID, the level, the reduced text and the nested entries. The parser here works that way.
-* [ ] *How long a text that the output repeats may be (Section 7, "Named Addresses"; Section 9, "Checkbox Name"; the guide, "Linear time" and "Security and Limits").* One name can be used any number of times, and its address is written out each time. So a document that is half one long address and half short references such as `[a]:[b]` has HTML that grows with the square of the input: 10 KB give 3 MB, and 100 KB give 328 MB. A long `task-label` in `[meta]` does the same with task items, and the `basic` profile allows both of these. No case covers this. Suggested rule: a small limit for the length of each, such as 2,000 characters for an address in `[links]` and 100 for a checkbox name. The output then grows in proportion to the input. Say which error a longer one is. The parser here follows the text and has no limit. Its tree stays small, but `toHtml` does not. Like the number of tables of contents, this needs a decision before documents from strangers are converted.
+* [ ] *How long a text that the output repeats may be (Section 7, "Named Addresses"; Section 9, "Checkbox Name"; the guide, "Linear time" and "Security and Limits").* One name can be used any number of times, and its address is written out each time. So a document that is half one long address and half short references such as `[a]:[b]` has HTML that grows with the square of the input: 10 KB give 3 MB, and 100 KB give 328 MB. A long `task-label` in `[meta]` does the same with task items. Named addresses need the `standard` or `full` profile, but `task-label` works in `basic` too. No case covers this. Suggested rule: a small limit for the length of each, such as 2,000 characters for an address in `[links]` and 100 for a checkbox name. The output then grows in proportion to the input. Say which error a longer one is. The parser here follows the text and has no limit. Its tree stays small, but `toHtml` does not. Like the number of tables of contents, this needs a decision before documents from strangers are converted.
 
 h2. After this plan
 

@@ -129,7 +129,8 @@ final class RandomDocumentTest extends TestCase
             }
         }
 
-        self::assertGreaterThan(0, $valid);
+        // Of a few documents that somebody asked for, none has to be valid.
+        self::assertGreaterThanOrEqual($count < self::COUNT ? 0 : 1, $valid);
 
         return [$valid, $html];
     }
