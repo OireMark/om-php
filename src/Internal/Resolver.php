@@ -1,0 +1,265 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OireMark\Internal;
+
+use InvalidArgumentException;
+use OireMark\Node\BlockNode;
+use OireMark\Node\CodeBlock;
+use OireMark\Node\DefinitionEntry;
+use OireMark\Node\DefinitionList;
+use OireMark\Node\DefinitionTerm;
+use OireMark\Node\Heading;
+use OireMark\Node\HorizontalRule;
+use OireMark\Node\Image;
+use OireMark\Node\InlineContainerNode;
+use OireMark\Node\InlineNode;
+use OireMark\Node\ItemList;
+use OireMark\Node\Link;
+use OireMark\Node\LinkDefinition;
+use OireMark\Node\ListItem;
+use OireMark\Node\LongDefinition;
+use OireMark\Node\More;
+use OireMark\Node\Note;
+use OireMark\Node\Paragraph;
+use OireMark\Node\Quote;
+use OireMark\Node\ShortDefinition;
+use OireMark\Node\ShortQuote;
+use OireMark\WarningId;
+
+/**
+ * OmPHP, a parser for the OireMark markup language
+ * Copyright © 2026 André Polykanine, Oire Software, https://oire.org/
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * Gives the links, images and quotes of one document the addresses that their names stand for (Section 7 of the
+ * spec, "Named Addresses"). Each resolver is used once.
+ *
+ * If a name is not defined, the node keeps it and has no address. The renderer then writes what the author typed.
+ *
+ * @internal
+ */
+final class Resolver
+{
+    /** @var array<array-key, LinkDefinition> By their names */
+    private readonly array $definitions;
+
+    /** @var array<array-key, true> The names that something refers to */
+    private array $used = [];
+
+    /**
+     * @param list<LinkDefinition> $definitions
+     */
+    public function __construct(array $definitions, private readonly WarningCollector $warnings)
+    {
+        $this->definitions = array_column($definitions, null, 'name');
+    }
+
+    /**
+     * Returns the whole document with its addresses, and warns about names that are not defined or not used.
+     *
+     * @param list<BlockNode> $blocks
+     *
+     * @return list<BlockNode>
+     */
+    public function resolve(array $blocks): array
+    {
+        $resolved = $this->resolveBlocks($blocks);
+
+        foreach (array_diff_key($this->definitions, $this->used) as $definition) {
+            $this->warnings->add(
+                WarningId::LinkUnused,
+                $definition->line,
+                sprintf('Nothing in the document uses the name "%s".', $definition->name),
+            );
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * @param list<BlockNode> $blocks
+     *
+     * @return list<BlockNode>
+     */
+    private function resolveBlocks(array $blocks): array
+    {
+        return array_map($this->resolveBlock(...), $blocks);
+    }
+
+    private function resolveBlock(BlockNode $block): BlockNode
+    {
+        return match (true) {
+            $block instanceof CodeBlock, $block instanceof HorizontalRule => $block,
+            $block instanceof Paragraph => $this->resolveParagraph($block),
+            $block instanceof Heading => new Heading(
+                $block->line,
+                $block->level,
+                $this->resolveInlines($block->content),
+                $block->customId,
+                $block->generatedId,
+            ),
+            $block instanceof ItemList => $this->resolveList($block),
+            $block instanceof DefinitionList => new DefinitionList(
+                $block->line,
+                array_map($this->resolveEntry(...), $block->entries),
+            ),
+            $block instanceof ShortQuote => new ShortQuote(
+                $block->line,
+                array_map($this->resolveParagraph(...), $block->paragraphs),
+            ),
+            $block instanceof Quote => $this->resolveQuote($block),
+            $block instanceof Note => new Note(
+                $block->line,
+                $this->resolveBlocks($block->blocks),
+                $block->title === null ? null : $this->resolveInlines($block->title),
+                $block->id,
+            ),
+            $block instanceof More => new More(
+                $block->line,
+                // The title opens and closes the block, so it cannot contain another control.
+                LinkRemover::remove($block->line, $this->resolveInlines($block->title)),
+                $this->resolveBlocks($block->blocks),
+            ),
+            default => throw new InvalidArgumentException(sprintf('Names in %s are not resolved.', $block::class)),
+        };
+    }
+
+    private function resolveParagraph(Paragraph $paragraph): Paragraph
+    {
+        return new Paragraph($paragraph->line, $this->resolveInlines($paragraph->content));
+    }
+
+    private function resolveList(ItemList $list): ItemList
+    {
+        $items = array_map(
+            fn(ListItem $item): ListItem => new ListItem(
+                $item->line,
+                $this->resolveInlines($item->content),
+                array_map($this->resolveList(...), $item->lists),
+                $item->value,
+                $item->task,
+            ),
+            $list->items,
+        );
+
+        return new ItemList($list->line, $list->isOrdered, $items, $list->start, $list->style);
+    }
+
+    private function resolveEntry(DefinitionEntry $entry): DefinitionEntry
+    {
+        return match (true) {
+            $entry instanceof DefinitionTerm => new DefinitionTerm($entry->line, $this->resolveInlines($entry->content)),
+            $entry instanceof ShortDefinition => new ShortDefinition($entry->line, $this->resolveInlines($entry->content)),
+            $entry instanceof LongDefinition => new LongDefinition($entry->line, $this->resolveBlocks($entry->blocks)),
+            default => throw new InvalidArgumentException(sprintf('Names in %s are not resolved.', $entry::class)),
+        };
+    }
+
+    private function resolveQuote(Quote $quote): Quote
+    {
+        return new Quote(
+            $quote->line,
+            $this->resolveBlocks($quote->blocks),
+            $quote->author === null ? null : $this->resolveInlines($quote->author),
+            $quote->url ?? $this->findUrl($quote->name, $quote->line),
+            $quote->name,
+        );
+    }
+
+    /**
+     * Returns the same array if there is no name in it, so that a long text is not copied for nothing.
+     *
+     * @param list<InlineNode> $content
+     *
+     * @return list<InlineNode>
+     */
+    private function resolveInlines(array $content): array
+    {
+        foreach ($content as $index => $node) {
+            $resolved = $this->resolveInline($node);
+
+            if ($resolved !== $node) {
+                $content[$index] = $resolved;
+            }
+        }
+
+        return $content;
+    }
+
+    private function resolveInline(InlineNode $node): InlineNode
+    {
+        if ($node instanceof Image) {
+            return $node->url === null ? $this->resolveImage($node) : $node;
+        }
+
+        if (!$node instanceof InlineContainerNode) {
+            return $node;
+        }
+
+        $content = $this->resolveInlines($node->content);
+
+        if ($node instanceof Link && $node->url === null) {
+            $url = $this->findUrl($node->name, $node->line);
+
+            return new Link($node->line, $content, $url, $node->name, $node->isMention);
+        }
+
+        return $content === $node->content ? $node : $node->withContent($content);
+    }
+
+    private function resolveImage(Image $image): Image
+    {
+        return new Image(
+            $image->line,
+            $image->alt,
+            $this->findUrl($image->name, $image->line),
+            $image->name,
+            $image->width,
+            $image->height,
+            $image->content,
+        );
+    }
+
+    /**
+     * Returns the address that a name stands for, and warns if there is none.
+     *
+     * @param string|null $name Null if there is nothing to look for
+     */
+    private function findUrl(?string $name, int $line): ?string
+    {
+        if ($name === null) {
+            return null;
+        }
+
+        $definition = $this->definitions[$name] ?? null;
+
+        if ($definition === null) {
+            $this->warnings->add(
+                WarningId::LinkUndefined,
+                $line,
+                sprintf('The name "%s" has no address in [links].', $name),
+            );
+
+            return null;
+        }
+
+        $this->used[$name] = true;
+
+        return $definition->url;
+    }
+}

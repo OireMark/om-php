@@ -37,6 +37,9 @@ use UnexpectedValueException;
  */
 final class IdAssigner
 {
+    /** The IDs of footnotes, and of the first and all other references to them. */
+    private const string FOOTNOTE_ID = '/^fn(?:[0-9]++|ref[0-9]++(?:-[0-9]++)?)$/D';
+
     /** @var array<array-key, true> */
     private array $taken = [];
 
@@ -48,10 +51,15 @@ final class IdAssigner
 
     /**
      * Reserves the custom ID of a heading, and reports it if another heading has the same one.
+     *
+     * The IDs of footnotes are never free, even if the document has no such footnote. Otherwise a footnote that is
+     * added later would make the heading an error.
      */
     public function reserveCustomId(string $id, LineErrors $errors): void
     {
-        if (isset($this->taken[$id])) {
+        if (preg_match(self::FOOTNOTE_ID, $id) === 1) {
+            $errors->add(ErrorId::DuplicateId, sprintf('The ID "%s" is kept for a footnote.', $id));
+        } elseif (isset($this->taken[$id])) {
             $errors->add(ErrorId::DuplicateId, sprintf('Another heading already has the ID "%s".', $id));
         }
 

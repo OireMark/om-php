@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace OireMark\Tests;
 
 use Closure;
+use OireMark\ErrorId;
+use OireMark\Exception\OireMarkException;
 use OireMark\Node\Heading;
 use OireMark\Node\Strong;
 use OireMark\OireMarkParser;
 use OireMark\OireMarkWarning;
+use OireMark\Tests\Support\Growth;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use UnexpectedValueException;
@@ -97,6 +100,55 @@ final class HeadingTest extends TestCase
         yield 'braces before other text' => ['h2. A {#x} b', '<h2 id="a-x-b">A {#x} b</h2>'];
         yield 'two IDs' => ['h2. A {#x} {#y}', '<h2 id="y">A {#x}</h2>'];
         yield 'ID in a paragraph' => ['A {#x}', '<p>A {#x}</p>'];
+    }
+
+    /**
+     * The IDs of footnotes are kept for them even in a document without footnotes.
+     */
+    #[DataProvider('provideFootnoteIds')]
+    public function testCustomIdCannotBeThatOfFootnote(string $id): void
+    {
+        try {
+            (new OireMarkParser())->parse("h2. A\nh2. B {#{$id}}");
+        } catch (OireMarkException $exception) {
+            self::assertSame(ErrorId::DuplicateId, $exception->id);
+            self::assertSame(2, $exception->documentLine);
+
+            return;
+        }
+
+        self::fail('There is no error.');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideFootnoteIds(): iterable
+    {
+        yield 'footnote' => ['fn1'];
+        yield 'footnote with several digits' => ['fn120'];
+        yield 'first reference' => ['fnref3'];
+        yield 'later reference' => ['fnref3-12'];
+    }
+
+    #[DataProvider('provideIdsLikeThoseOfFootnotes')]
+    public function testCustomIdCanResembleThatOfFootnote(string $id): void
+    {
+        self::assertSame("<h2 id=\"{$id}\">A</h2>", (new OireMarkParser())->toHtml("h2. A {#{$id}}")->html);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideIdsLikeThoseOfFootnotes(): iterable
+    {
+        yield 'no number' => ['fn'];
+        yield 'no number of a reference' => ['fnref'];
+        yield 'uppercase letters' => ['Fn1'];
+        yield 'suffix of a footnote' => ['fn1-2'];
+        yield 'letter after the number' => ['fn1a'];
+        yield 'text before it' => ['my-fn1'];
+        yield 'two suffixes' => ['fnref1-2-3'];
     }
 
     public function testSluggerGetsTextWithoutMarkup(): void
@@ -192,17 +244,16 @@ final class HeadingTest extends TestCase
         yield 'heading with nothing but an ID' => ["\nh2. {#x}", ['empty-heading 2']];
     }
 
-    /**
-     * Eight times the lines may take about eight times as long. If the time grew with the square of the number, it
-     * would be 64 times, so the limit leaves room for a busy machine.
-     */
     #[DataProvider('provideHostileText')]
     public function testTimeGrowsWithLength(string $start, string $part): void
     {
-        $short = self::measure($start . str_repeat($part, 2_000));
-        $long = self::measure($start . str_repeat($part, 16_000));
-
-        self::assertLessThan(24.0, $long / $short);
+        self::assertLessThan(Growth::LIMIT, Growth::measure(
+            static fn(int $count): string => $start . str_repeat($part, $count),
+            static function(string $text): void {
+                (new OireMarkParser())->parse($text);
+            },
+            16_000,
+        ));
     }
 
     /**
@@ -214,23 +265,6 @@ final class HeadingTest extends TestCase
         yield 'headings that take the suffixes of others' => ['', "h2. A\nh2. A-2\n"];
         yield 'braces' => ['h2. ', '{#'];
         yield 'backslashes before an ID' => ['h2. ', '\\\\{#a}'];
-    }
-
-    /**
-     * Returns the shortest of several times in nanoseconds, because other processes can only add to it.
-     */
-    private static function measure(string $text): float
-    {
-        $parser = new OireMarkParser();
-        $times = [];
-
-        for ($i = 0; $i < 5; ++$i) {
-            $start = hrtime(true);
-            $parser->parse($text);
-            $times[] = (float) (hrtime(true) - $start);
-        }
-
-        return max(1.0, min($times));
     }
 
     /**

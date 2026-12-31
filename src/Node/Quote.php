@@ -33,7 +33,7 @@ final readonly class Quote implements ContainerNode
     /**
      * @param list<BlockNode>       $blocks
      * @param list<InlineNode>|null $author
-     * @param string|null           $url    The normalized address of the source, if it is known
+     * @param string|null           $url    The normalized address of the source, or null if it is not known
      * @param string|null           $name   The name that stands for the address of the source, if there is one
      */
     public function __construct(

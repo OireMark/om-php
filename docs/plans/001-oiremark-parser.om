@@ -207,13 +207,17 @@ h3. Task 10: Parse named addresses
 
 h4. Files
 
-* Create: `src/Internal/LinksBlock.php`, `src/Internal/Resolver.php`
+* Create: `src/Internal/LinksBlock.php`, `src/Internal/Resolver.php`, `src/Node/LinkDefinition.php`, and `tests/NamedAddressTest.php`
+* Create: `tests/Support/Growth.php`, which all speed tests use, with a test
+* Modify: `src/OireMarkParser.php`, `src/Internal/BlockScanner.php`, `Container.php`, `ContainerStack.php`, `IdAssigner.php`, `LinkRemover.php`, `UrlReader.php`, `WarningCollector.php`, `src/Node/Document.php`
 
 h4. Steps
 
-* [ ] Read the `[links]` block and check its addresses on their own lines
-* [ ] Resolve names in links, images and quote sources, and turn undefined ones back into text
-* [ ] The remaining cases of `07-links` pass, except those with footnotes
+* [x] Read the `[links]` block and check its addresses on their own lines
+* [x] Resolve names in links, images and quote sources, and turn undefined ones back into text
+* [x] The remaining cases of `07-links` pass, except those with footnotes, language spans or profiles
+* [x] A custom heading ID in the form of a footnote ID is a `duplicate-id` error (see "Findings for the spec")
+* [x] The speed tests take a few seconds, and a test makes sure that they would find a slow parser
 
 h3. Task 11: Parse tables
 
@@ -356,7 +360,7 @@ Record every disagreement here, with the case or the section it concerns, and ho
 * [ ] *What a custom ID may contain, and what may stand before it (Section 3, "Custom IDs").* The spec shows only `h2. My Section {#custom-id}`. Open are the characters of the ID, whether the space before the brace is required, and what happens to escapes, `{#}` and `{#two words}`. No case covers this. Suggested rule: `{#id}` counts only at the end of the line, with or without spaces and tabs before it. The ID is one or more characters other than whitespace (as in Section 5), braces, backslashes and backticks. Anything else, an escaped brace included, is text. The parser here works that way.
 * [ ] *A heading marker alone on its line (Section 3; Section 22, "Warnings").* Whitespace at the end of a line is removed first, so `h2. ` becomes `h2.`, which no space follows. By the text that is a paragraph with the warning `heading-missing-space`, and `empty-heading` is left for lines such as `h2. {#id}`. An author would rather expect an empty heading. No case covers this. Suggested rule: keep the text, say so in Section 3, and add a case. The parser here works that way.
 * [ ] *Whitespace in generated IDs (Section 3, rule 4, and "Custom ID Functions").* The spec does not say which characters are whitespace here. It matters for a no-break space: `h2. 10\ 000` gives `10-000` if it counts, and `10000` if it does not. No case covers this. Suggested rule: the definition in Section 5, the Unicode White_Space property. The parser here works that way.
-* [ ] *A custom ID that equals a footnote ID (Section 3, "Unique IDs").* Both are fixed, and only two identical custom IDs are an error. So `h2. A {#fn1}` in a document with footnote 1 gives two elements with the same ID. No case covers this. Suggested rule: `duplicate-id` on the heading. Not decided here yet, because footnotes come in Task 14.
+* [ ] *A custom ID that equals a footnote ID (Section 3, "Unique IDs").* Both are fixed, and only two identical custom IDs are an error. So `h2. A {#fn1}` in a document with footnote 1 gives two elements with the same ID. No case covers this. Decided by the maintainer, and settled for the parser here: a custom ID of the form `fnN`, `fnrefN` or `fnrefN-M`, where N and M are digits, is always a `duplicate-id` error on the line of the heading, whether or not the document has footnotes. The text of the spec and a case still have to follow in `om-spec`.
 * [ ] *Whitespace around the line that closes a code block or comment (Sections 10 and 20).* The spec allows leading whitespace before `[/code]`. It says nothing about whitespace after it, which is not removed inside a code block (Section 2, "Line Preparation"), and nothing about whitespace around a closing fence. Taken literally, an invisible space after `[/code]` would keep the block open, against the core principle that trailing spaces have no meaning. No case covers this. Suggested rule: spaces and tabs on both sides of a closing tag or a closing fence are ignored. The parser here works that way.
 * [ ] *What a language identifier is (Section 10).* The spec does not say which characters it may have, whether spaces may stand between a fence and the identifier, or what a line such as ```` ```a``` ```` or ```` ``` a b ```` is. No case covers this. Suggested rule: the identifier is one word without whitespace, square brackets, backslashes and backticks, and spaces or tabs may stand before it. A line that starts with three backticks and has anything else after them is not a fence but text, so a code span can start a line. In the same way, `[code of conduct]` is text and not a tag. The parser here works that way.
 * [ ] *Tags with an argument they do not take (Section 22, "Literal Output").* It is open what `[comment on this]`, `[fn 1]`, `[/note that]` and `[/toc]` are. No case covers this. Suggested rule: they are not tags, so they are text, like unknown tags. The parser here works that way.
@@ -385,6 +389,9 @@ Record every disagreement here, with the case or the section it concerns, and ho
 * [ ] *A closing tag as link text (Section 7, "Tag Names as Link Text").* The section speaks of the name of a tag, and it is open whether `[/note]:/a` is a link. No case covers this. Suggested rule: the colon decides here too, so it is a link, except for a `[/lang]` that closes a span. The parser here works that way.
 * [ ] *What counts as a mention (Section 7, "Mentions"; Section 12).* It is open whether `[\@a]:/b`, a linked image with the alt text `@a`, and the linked author in `[quote @a]:/b` are mentions. No case covers this. Suggested rule: what counts is the text of the link as for heading IDs, with escapes applied and with alt texts, and a linked author is a link like any other, so all three are. The parser here works that way.
 * [ ] *What the tree keeps of an image (the guide, "Data Model").* The guide gives an image only its plain alt text. But an image with an undefined name is output as text in which the formatting stays (Section 7, "Undefined and unused names"), and the plain text has lost it. Suggested rule: let the guide keep the formatted alt text too. The parser here has it in `Image::$content`.
+* [ ] *Brackets as an address in `[links]` (Section 7, "Named Addresses").* In a line `a: [b]`, it is open whether `[b]` is an address, another name, or neither. An ordinary URL never starts with a bracket, but the spec says so only about references. No case covers this. Suggested rule: an address in the block cannot start with `[`, so the line is an `invalid-nesting` error. The parser here works that way.
+* [ ] *Tags inside `[links]` (Section 7, "Named Addresses"; "Reserved for Future Versions").* Any line of another form is an `invalid-nesting` error, which the table lists before `block-tag-mid-line` and `reserved-tag`. So `[video]`, `[/video]` and `Text [/links]` give `invalid-nesting` inside the block, although reserved tags give `reserved-tag` in every other container. Only the closing tag of another block is a `mismatched-tag` error. And in `a: /b[/links]`, the tag is part of the address, so the block is never closed. No case covers this. Suggested rule: keep the text, say so in Section 7, and add cases. The parser here works that way.
+* [ ] *What happens to a link whose name is not defined (the guide, "Resolve").* The guide turns such a link back into text before it builds the table of contents. But an entry there reduces a link to its text even if the name is not defined (Section 18, "Rules"), and that is impossible once the link is gone. Suggested rule: let the guide keep the node without an address, and let the renderer write it as it was typed. The parser here works that way, so an application can also find such links in the tree.
 
 h2. After this plan
 

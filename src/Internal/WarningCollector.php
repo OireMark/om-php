@@ -40,10 +40,13 @@ final class WarningCollector
     }
 
     /**
-     * @return list<OireMarkWarning> In the order in which they were added
+     * @return list<OireMarkWarning> In the order of the lines. On the same line, in the order in which they were added
      */
     public function all(): array
     {
-        return $this->warnings;
+        $warnings = $this->warnings;
+        usort($warnings, static fn(OireMarkWarning $a, OireMarkWarning $b): int => $a->line <=> $b->line);
+
+        return $warnings;
     }
 }

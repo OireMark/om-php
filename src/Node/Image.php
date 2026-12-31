@@ -30,7 +30,7 @@ final readonly class Image implements InlineNode
 {
     /**
      * @param string           $alt     The alt text. It is empty for a decorative image
-     * @param string|null      $url     The normalized address, or null if only a name is known
+     * @param string|null      $url     The normalized address, or null if the name is not defined
      * @param string|null      $name    The name that stands for the address, if there is one
      * @param int|null         $width   The width in pixels
      * @param int|null         $height  The height in pixels

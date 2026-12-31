@@ -47,7 +47,6 @@ final class BlockScanner
         TagName::Meta,
         TagName::Table,
         TagName::Footnotes,
-        TagName::Links,
         TagName::Contents,
         TagName::Language,
     ];
@@ -59,8 +58,11 @@ final class BlockScanner
     /** The code block or comment that is open. It can stand inside a leaf only if it is a comment. */
     private ?LiteralBlock $literal = null;
 
-    public function __construct(private readonly IdAssigner $ids, private readonly WarningCollector $warnings)
-    {
+    public function __construct(
+        private readonly IdAssigner $ids,
+        private readonly LinksBlock $links,
+        private readonly WarningCollector $warnings,
+    ) {
         $this->containers = new ContainerStack($warnings);
     }
 
@@ -75,7 +77,7 @@ final class BlockScanner
     {
         foreach ($lines as $number => $line) {
             if ($this->literal === null) {
-                $this->scanLine(LineClassifier::classify($number, $line));
+                $this->placeLine(LineClassifier::classify($number, $line));
             } elseif ($this->literal->isClosedBy($line)) {
                 $this->closeLiteral($this->literal);
             } else {
@@ -95,6 +97,32 @@ final class BlockScanner
         $this->closeLeaf();
 
         return $this->containers->blocks();
+    }
+
+    /**
+     * Scans a line of any block, or of the [links] block, or after it.
+     *
+     * @throws OireMarkException
+     */
+    private function placeLine(Line $line): void
+    {
+        if ($this->containers->isDirectlyIn(TagName::Links) && LinksBlock::isDefinition($line)) {
+            $this->links->addLine($line);
+
+            return;
+        }
+
+        $isAfterLinks = $this->links->isClosed();
+        $this->scanLine($line);
+
+        // The spec lists this error last, so everything else that is wrong with the line has been reported by now.
+        if ($isAfterLinks && !LinksBlock::isAllowedAfter($line)) {
+            throw new OireMarkException(
+                ErrorId::LinksBlockMisplaced,
+                $line->number,
+                'Only comments and the block [fn] can follow the block [links], which belongs at the end.',
+            );
+        }
     }
 
     /**
@@ -143,6 +171,8 @@ final class BlockScanner
             $this->literal = LiteralBlock::comment($line->number);
         } elseif ($tag->name === TagName::Code) {
             $this->openCode($tag->name, $line, '[/code]');
+        } elseif ($tag->name === TagName::Links) {
+            $this->openLinks($line->number);
         } else {
             $this->openContainer($tag->name, $line);
         }
@@ -153,13 +183,27 @@ final class BlockScanner
      */
     private function addLaterTag(Tag $tag, Line $line): void
     {
-        if (!$tag->isClosing) {
-            $this->containers->checkNesting($tag->name, $line->number);
-        }
+        $this->containers->checkNesting($tag->isClosing ? LineKind::Text : $tag->name, $line->number);
 
         $argument = $line->text === '' ? '' : ' ' . $line->text;
         $text = '[' . ($tag->isClosing ? '/' : '') . $tag->name->value . $argument . ']';
         $this->addText($line->number, [new Text($line->number, $text)]);
+    }
+
+    /**
+     * Opens the [links] block. It stands only at the top level and does not count as a level of depth.
+     *
+     * @throws OireMarkException
+     */
+    private function openLinks(int $line): void
+    {
+        $this->containers->checkNesting(TagName::Links, $line);
+        $this->closeLeaf();
+        $this->containers->open(new Container(TagName::Links, $line, function() use ($line): null {
+            $this->links->close($line);
+
+            return null;
+        }));
     }
 
     /**
@@ -238,9 +282,6 @@ final class BlockScanner
         if ($title === null) {
             throw new OireMarkException(ErrorId::MoreWithoutTitle, $number, 'The tag [more] needs a title.');
         }
-
-        // The title opens and closes the block, so it cannot contain another control.
-        $title = LinkRemover::remove($number, $title);
 
         return static fn(array $blocks): More => new More($number, $title, $blocks);
     }

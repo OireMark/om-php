@@ -93,6 +93,14 @@ final class ContainerStack
         }
     }
 
+    /**
+     * Tells whether the innermost container has this tag.
+     */
+    public function isDirectlyIn(TagName $tag): bool
+    {
+        return $this->innermost()?->tag === $tag;
+    }
+
     public function open(Container $container): void
     {
         $this->open[] = $container;
@@ -132,11 +140,15 @@ final class ContainerStack
             return null;
         }
 
+        $block = $container->build();
+
+        if ($block === null) {
+            return null;
+        }
+
         if ($container->isEmpty()) {
             $this->warnings->add(WarningId::EmptyBlock, $container->line, 'The block is empty.');
         }
-
-        $block = $container->build();
 
         if ($block instanceof LeafBuilder) {
             return $block;

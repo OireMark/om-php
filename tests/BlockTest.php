@@ -16,6 +16,7 @@ use OireMark\Node\Quote;
 use OireMark\Node\ShortQuote;
 use OireMark\OireMarkParser;
 use OireMark\OireMarkWarning;
+use OireMark\Tests\Support\Growth;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -236,17 +237,20 @@ final class BlockTest extends TestCase
         yield 'empty comment' => ["[comment]\n[/comment]", []];
     }
 
-    /**
-     * Eight times the text may take about eight times as long. If the time grew with the square of the length, it
-     * would be 64 times, so the limit leaves room for a busy machine.
-     */
     #[DataProvider('provideHostileText')]
     public function testTimeGrowsWithLength(string $start, string $part, string $end = ''): void
     {
-        $short = self::measure($start . str_repeat($part, 4_000) . str_repeat($end, 4_000));
-        $long = self::measure($start . str_repeat($part, 32_000) . str_repeat($end, 32_000));
-
-        self::assertLessThan(24.0, $long / $short);
+        self::assertLessThan(Growth::LIMIT, Growth::measure(
+            static fn(int $count): string => $start . str_repeat($part, $count) . str_repeat($end, $count),
+            static function(string $text): void {
+                try {
+                    self::parse($text);
+                } catch (OireMarkException) {
+                    // An error at the end of a long line has to be found in proportional time too.
+                }
+            },
+            16_000,
+        ));
     }
 
     /**
@@ -277,30 +281,6 @@ final class BlockTest extends TestCase
         yield 'definitions' => ["; a\n", ": b\nc\n"];
         yield 'definitions in the long form' => ['', "[def a]\nb\n[/def]\n"];
         yield 'comments in a paragraph' => ['', "a\n[comment]\n[/comment]\n"];
-    }
-
-    /**
-     * Returns the shortest of several times in nanoseconds, because other processes can only add to it.
-     */
-    private static function measure(string $text): float
-    {
-        // PHP keeps the memory of earlier trees for small blocks, and a long line may then exceed the limit.
-        gc_mem_caches();
-        $times = [];
-
-        for ($i = 0; $i < 5; ++$i) {
-            $start = hrtime(true);
-
-            try {
-                self::parse($text);
-            } catch (OireMarkException) {
-                // An error at the end of a long line has to be found in proportional time too.
-            }
-
-            $times[] = (float) (hrtime(true) - $start);
-        }
-
-        return max(1.0, min($times));
     }
 
     /**

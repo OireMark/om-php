@@ -35,7 +35,8 @@ use OireMark\Node\Text;
 final class LinkRemover
 {
     /**
-     * Links whose address is not known stay, because their text depends on whether their name is defined.
+     * Links whose name is not defined stay, because they are only text: the renderer writes them as they were typed.
+     * So the names have to be resolved before.
      *
      * @param list<InlineNode> $content
      *

@@ -32,7 +32,7 @@ final readonly class Link implements InlineContainerNode
 {
     /**
      * @param list<InlineNode> $content
-     * @param string|null      $url       The normalized address, or null if only a name is known
+     * @param string|null      $url       The normalized address, or null if the name is not defined
      * @param string|null      $name      The name that stands for the address, if there is one
      * @param bool             $isMention Whether the text of the link begins with "@"
      */

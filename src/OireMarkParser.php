@@ -10,6 +10,8 @@ use OireMark\Exception\OireMarkException;
 use OireMark\Internal\BlockScanner;
 use OireMark\Internal\IdAssigner;
 use OireMark\Internal\LineReader;
+use OireMark\Internal\LinksBlock;
+use OireMark\Internal\Resolver;
 use OireMark\Internal\Slugger;
 use OireMark\Internal\WarningCollector;
 use OireMark\Node\Document;
@@ -88,10 +90,15 @@ final readonly class OireMarkParser
     {
         $ids = new IdAssigner($this->slugger);
         $warnings = new WarningCollector();
-        $blocks = (new BlockScanner($ids, $warnings))->scan(LineReader::read($input));
+        $links = new LinksBlock($warnings);
+        $blocks = (new BlockScanner($ids, $links, $warnings))->scan(LineReader::read($input));
 
         // The language stays unknown until the parser reads [meta].
-        return new Document($ids->assign($blocks, null), $this->features, $warnings->all());
+        $blocks = $ids->assign($blocks, null);
+        $definitions = $links->definitions();
+        $blocks = (new Resolver($definitions, $warnings))->resolve($blocks);
+
+        return new Document($blocks, $this->features, $warnings->all(), links: $definitions);
     }
 
     /**

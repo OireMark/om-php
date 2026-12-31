@@ -29,8 +29,11 @@ namespace OireMark\Internal;
  */
 final readonly class UrlReader
 {
-    /** A name in brackets that stands for an address. References to notes are no names. See BracketPairs for the option. */
-    private const string NAME = '~(*NO_START_OPT)\\G\\[(?!(?:fn|en)[0-9]++\\])[a-z0-9-]++\\]~';
+    /** A name that can stand for an address. References to notes are no names. */
+    public const string NAME = '(?!(?:fn|en)[0-9]++(?![a-z0-9-]))[a-z0-9-]++';
+
+    /** See BracketPairs for the option. */
+    private const string NAME_IN_BRACKETS = '~(*NO_START_OPT)\\G\\[' . self::NAME . '\\]~';
     private const string FOOTNOTE_REFERENCE = '~(*NO_START_OPT)\\G\\[fn[0-9]++\\]~';
 
     /** What can end an address: whitespace, a code span or a bracket. */
@@ -50,7 +53,7 @@ final readonly class UrlReader
     public function findEnd(int $start, bool $isInBrackets, bool $isInLanguageSpan): int
     {
         if (($this->text[$start] ?? '') === '[') {
-            preg_match(self::NAME, $this->text, $matches, 0, $start);
+            preg_match(self::NAME_IN_BRACKETS, $this->text, $matches, 0, $start);
 
             return $start + mb_strlen($matches[0] ?? '', '8bit');
         }
