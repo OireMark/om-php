@@ -23,9 +23,9 @@ A second parser, OmSharp for .NET, comes later. It will be written from the spec
 h2. Done when
 
 * [x] Every case of the conformance suite in `spec/tests` passes, and the list of pending cases is empty
-* [ ] `parse` returns a document tree, `toHtml` returns the HTML with the warnings, and an invalid document throws an `OireMarkException` with the spec's error ID and the line
+* [x] `parse` returns a document tree, `toHtml` returns the HTML with the warnings, and an invalid document throws an `OireMarkException` with the spec's error ID and the line
 * [ ] A profile or a custom set of features restricts what a document may use
-* [ ] Parsing time grows in proportion to the input, checked by tests with hostile input
+* [x] Parsing time grows in proportion to the input, checked by tests with hostile input
 * [x] OmPHP converts this plan to HTML without an error or a warning
 * [ ] Every disagreement found in the spec, the guide or the tests is settled in `om-spec`, and the submodule points to the commit that settles it
 * [ ] The README covers installation, both calls, profiles, options, errors and warnings
@@ -295,12 +295,18 @@ h4. Steps
 
 h3. Task 16: Finish the suite and test the limits
 
+h4. Files
+
+* Create: `tests/HostileInputTest.php`, `tests/RandomDocumentTest.php`, and `tests/PlanTest.php`
+* Create: `tests/Support/DocumentGenerator.php`, and `tests/Support/HtmlChecker.php` with a test
+* Modify: `src/Internal/SelfLinks.php`, `tests/Support/HtmlComparer.php`, and `tests/Internal/InlineParserTest.php`
+
 h4. Steps
 
-* [ ] `22-parsing` passes, and `tests/pending-cases.txt` is empty
-* [ ] Tests with long hostile input: brackets, backticks, markers, table cells, deep nesting
-* [ ] No input raises a PHP warning or anything but an `OireMarkException`; test it with random mixtures of OireMark syntax
-* [ ] Convert this plan in a test, and expect no error and no warning
+* [x] `22-parsing` passes, and `tests/pending-cases.txt` is empty
+* [x] Tests with long hostile input: brackets, backticks, markers, table cells, deep nesting
+* [x] No input raises a PHP warning or anything but an `OireMarkException`; test it with random mixtures of OireMark syntax
+* [x] Convert this plan in a test, and expect no error and no warning. The test converts every `.om` file under `docs/plans`, so it goes on working when the plan moves to another folder there
 
 h3. Task 17: Write the documentation
 
@@ -440,6 +446,7 @@ Record every disagreement here, with the case or the section it concerns, and ho
 * [ ] *What is left of a heading in its entry (Section 18, "Rules").* It is open what happens to a heading without text, such as `h2. [fn1]`: its entry is a link without a name, which a screen reader cannot announce usefully. It is also open whether the space before a reference stays in `h2. Results [fn1]`, and whether formatting around nothing but a reference stays as an empty element. No case covers this. Suggested rule: leave out headings whose text is empty or only whitespace, as the ID counts it, and remove nothing else than the text says. The parser here follows the text, so it lists such headings too, and keeps the spaces and the empty elements.
 * [ ] *A table of contents in a language block in expandable content (Section 13, "Allowed Content"; Section 21).* `[more]` cannot contain `[toc]`, but it can contain a `[lang]` block, which can. No case covers this. Suggested rule: the table in Section 21 speaks only of blocks directly inside each other, so this is allowed. The parser here works that way.
 * [ ] *Where the entries are kept (the guide, "Data Model").* The guide gives `TableOfContents` a range, a title and an ID, but no entries, although its stage "Resolve" collects them. Then every renderer would have to find and nest the headings again. Suggested rule: let the guide give the node its entries, each with the ID, the level, the reduced text and the nested entries. The parser here works that way.
+* [ ] *How long a text that the output repeats may be (Section 7, "Named Addresses"; Section 9, "Checkbox Name"; the guide, "Linear time" and "Security and Limits").* One name can be used any number of times, and its address is written out each time. So a document that is half one long address and half short references such as `[a]:[b]` has HTML that grows with the square of the input: 10 KB give 3 MB, and 100 KB give 328 MB. A long `task-label` in `[meta]` does the same with task items, and the `basic` profile allows both of these. No case covers this. Suggested rule: a small limit for the length of each, such as 2,000 characters for an address in `[links]` and 100 for a checkbox name. The output then grows in proportion to the input. Say which error a longer one is. The parser here follows the text and has no limit. Its tree stays small, but `toHtml` does not. Like the number of tables of contents, this needs a decision before documents from strangers are converted.
 
 h2. After this plan
 

@@ -84,7 +84,11 @@ final class SelfLinks
             $this->at = $start + strcspn($this->text, '@', $start);
             $after = min($this->at + 1, $end);
             $this->secondAt = $after + strcspn($this->text, '@', $after);
-            $this->dot = $after + strcspn($this->text, '.', $after);
+
+            // Many of these can come before the next dot, which must not be looked for each time.
+            if ($this->dot < $after) {
+                $this->dot = $after + strcspn($this->text, '.', $after);
+            }
         }
 
         return $this->at > $start && $this->secondAt >= $closing && $this->dot < $closing;

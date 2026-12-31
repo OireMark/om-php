@@ -154,6 +154,7 @@ final class InlineParserTest extends TestCase
         yield 'self-links' => ['[a:b] [c@d.e] '];
         yield 'openers of self-links' => ['[a:'];
         yield 'openers of email addresses' => ['[a@'];
+        yield 'at signs without a dot after them' => ['[a]@'];
         yield 'brackets inside each other before an email address' => ['[', '', ']', 'a@b '];
         yield 'schemes inside each other' => ['[a:', '', ']', ' '];
         yield 'email addresses inside each other' => ['[a@b.c', '', ']'];

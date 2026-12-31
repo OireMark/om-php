@@ -40,6 +40,14 @@ final class HtmlComparer
      */
     public static function describe(string $html): string
     {
+        return self::describeChildren(self::parse($html), '', false);
+    }
+
+    /**
+     * Reads an HTML fragment as a browser does, and returns the element that contains it.
+     */
+    public static function parse(string $html): Element
+    {
         // The doctype keeps the HTML parser out of quirks mode, where a table does not close a paragraph.
         $body = HTMLDocument::createFromString('<!DOCTYPE html><title></title><body></body>')->body;
 
@@ -49,7 +57,7 @@ final class HtmlComparer
 
         $body->innerHTML = $html;
 
-        return self::describeChildren($body, '', false);
+        return $body;
     }
 
     private static function describeChildren(Node $parent, string $indent, bool $isPreformatted): string
