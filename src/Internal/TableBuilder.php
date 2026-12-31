@@ -81,7 +81,7 @@ final class TableBuilder implements LeafBuilder
             }
 
             $content = mb_ltrim(mb_substr($cell->text, $offset, null, '8bit'), self::WHITESPACE, '8bit');
-            $contents[] = $this->inline->collect($errors, Escapes::trimEnd($content));
+            $contents[] = $this->inline->collect($errors, Escapes::trimEnd($content), endsLine: $cell->endsLine);
             $spans[] = $span;
         }
 

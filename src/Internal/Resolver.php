@@ -16,6 +16,7 @@ use OireMark\Node\Image;
 use OireMark\Node\InlineContainerNode;
 use OireMark\Node\InlineNode;
 use OireMark\Node\ItemList;
+use OireMark\Node\LangBlock;
 use OireMark\Node\Link;
 use OireMark\Node\LinkDefinition;
 use OireMark\Node\ListItem;
@@ -139,6 +140,7 @@ final class Resolver
                 LinkRemover::remove($block->line, $this->resolveInlines($block->title)),
                 $this->resolveBlocks($block->blocks),
             ),
+            $block instanceof LangBlock => $block->withBlocks($this->resolveBlocks($block->blocks)),
             default => throw new InvalidArgumentException(sprintf('Names in %s are not resolved.', $block::class)),
         };
     }

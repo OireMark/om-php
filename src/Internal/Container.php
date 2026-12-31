@@ -62,6 +62,7 @@ final class Container
                 [TagName::Meta, TagName::Footnotes, TagName::Links, TagName::Contents],
                 true,
             ),
+            TagName::Language => !in_array($block, [TagName::Meta, TagName::Footnotes, TagName::Links], true),
             TagName::Quote, TagName::Definition => in_array(
                 $block,
                 [LineKind::Text, LineKind::ListItem, LineKind::Fence, TagName::Code],

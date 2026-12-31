@@ -62,6 +62,8 @@ final class BracketPairs
     public function __construct(private readonly string $text, private readonly BacktickRuns $backticks)
     {
         $this->urls = new UrlReader($text, $backticks);
+
+        /** @var array<int, int> $open The number of open language spans before each open bracket, by its offset */
         $open = [];
         $end = mb_strlen($text, '8bit');
         $offset = strcspn($text, self::SPECIAL);
@@ -70,13 +72,15 @@ final class BracketPairs
             $next = $this->skip($offset);
 
             if ($text[$offset] === '[') {
-                $open[] = $offset;
+                $open[$offset] = $this->openLanguages;
             } elseif ($text[$offset] === ']') {
-                $opening = array_pop($open);
+                $opening = array_key_last($open);
 
                 if ($opening !== null) {
+                    $languages = $open[$opening];
+                    array_pop($open);
                     $this->closings[$opening] = $offset;
-                    $next = $this->readAddress($opening, $offset, $open !== []);
+                    $next = $this->readAddress($opening, $offset, $open !== [], $languages);
                 }
             }
 
@@ -90,6 +94,17 @@ final class BracketPairs
     public function closing(int $opening): ?int
     {
         return $this->closings[$opening] ?? null;
+    }
+
+    /**
+     * @return list<int> The offsets of all opening brackets that have a partner, from left to right
+     */
+    public function openings(): array
+    {
+        $openings = array_keys($this->closings);
+        sort($openings);
+
+        return $openings;
     }
 
     /**
@@ -144,8 +159,10 @@ final class BracketPairs
 
     /**
      * Reads the address after a pair of brackets, if there is one, and returns the offset where the pass goes on.
+     *
+     * @param int $languages The number of language spans that are open around the brackets
      */
-    private function readAddress(int $opening, int $closing, bool $isInBrackets): int
+    private function readAddress(int $opening, int $closing, bool $isInBrackets, int $languages): int
     {
         $next = $closing + 1;
 
@@ -169,7 +186,7 @@ final class BracketPairs
         }
 
         $start = $colon + 1;
-        $end = $this->urls->findEnd($start, $isInBrackets, $this->openLanguages > 0);
+        $end = $this->urls->findEnd($start, $isInBrackets, $languages > 0);
 
         if ($end === $start) {
             return $next;
@@ -177,6 +194,8 @@ final class BracketPairs
 
         $this->addressStarts[$opening] = $start;
         $this->addressEnds[$opening] = $end;
+        // Language tags in the text of a link pair only with each other, so they change nothing around it.
+        $this->openLanguages = $languages;
 
         return $end;
     }

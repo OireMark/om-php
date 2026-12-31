@@ -7,6 +7,7 @@ namespace OireMark\Tests\Internal;
 use OireMark\Exception\OireMarkException;
 use OireMark\Internal\FeatureSet;
 use OireMark\Internal\InlineParser;
+use OireMark\Internal\LanguageContext;
 use OireMark\Node\Code;
 use OireMark\Node\Emphasis;
 use OireMark\Node\InlineNode;
@@ -172,6 +173,6 @@ final class InlineParserTest extends TestCase
      */
     private static function parse(int $line, string $text): array
     {
-        return (new InlineParser(new FeatureSet(OireMarkFeature::cases())))->parse($line, $text);
+        return (new InlineParser(new FeatureSet(OireMarkFeature::cases()), LanguageContext::ofDocument()))->parse($line, $text);
     }
 }

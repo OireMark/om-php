@@ -33,10 +33,12 @@ final readonly class RawCell
      * @param string   $text     Everything up to the next delimiter
      * @param int|null $brace    The offset of the first closing brace in the text, if there is one. Escaped braces and
      *                           those in code spans do not count
+     * @param bool     $endsLine Whether no delimiter follows the cell, so that its text ends the line
      */
     public function __construct(
         public bool $isHeader,
         public string $text,
         public ?int $brace,
+        public bool $endsLine,
     ) {}
 }

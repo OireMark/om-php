@@ -10,6 +10,7 @@ use OireMark\Exception\OireMarkException;
 use OireMark\Node\BlockNode;
 use OireMark\Node\HorizontalRule;
 use OireMark\Node\InlineNode;
+use OireMark\Node\LangBlock;
 use OireMark\Node\More;
 use OireMark\Node\Note;
 use OireMark\Node\Quote;
@@ -48,12 +49,14 @@ final class BlockScanner
     private const array LATER_TAGS = [
         TagName::Footnotes,
         TagName::Contents,
-        TagName::Language,
     ];
     private readonly ContainerStack $containers;
 
     /** What the document may use. The [meta] block can narrow it. */
     private FeatureSet $features;
+
+    /** What holds for the language tags in the next line. */
+    private LanguageContext $language;
     private InlineParser $inline;
 
     /** Whether nothing but blank lines and comments has been read yet, so that [meta] can still follow. */
@@ -73,7 +76,7 @@ final class BlockScanner
     ) {
         $this->containers = new ContainerStack($warnings);
         $this->features = $meta->features();
-        $this->inline = new InlineParser($this->features);
+        $this->enterLanguage(LanguageContext::ofDocument());
     }
 
     /**
@@ -185,8 +188,14 @@ final class BlockScanner
 
         if (!$this->meta->isOpen()) {
             $this->features = $this->meta->features();
-            $this->inline = new InlineParser($this->features);
+            $this->enterLanguage(LanguageContext::ofDocument($this->meta->language()));
         }
+    }
+
+    private function enterLanguage(LanguageContext $language): void
+    {
+        $this->language = $language;
+        $this->inline = new InlineParser($this->features, $language);
     }
 
     /**
@@ -354,6 +363,12 @@ final class BlockScanner
             return;
         }
 
+        if ($tag === TagName::Language) {
+            $this->openLanguage($line);
+
+            return;
+        }
+
         $builder = $this->createBuilder($tag, $line);
         $this->closeLeaf();
         $this->containers->open(new Container($tag, $line->number, $builder));
@@ -372,7 +387,9 @@ final class BlockScanner
             throw new OireMarkException(ErrorId::DefWithoutTerm, $number, 'The tag [def] needs a term.');
         }
 
-        $term = $this->inline->parse($number, $line->text);
+        $errors = new LineErrors($number);
+        $term = $this->inline->collect($errors, $line->text, endsLine: false);
+        $errors->throwFirst();
         $list = $this->continueDefinitionList($number);
         $list->addTerm($number, $term);
 
@@ -390,6 +407,39 @@ final class BlockScanner
     }
 
     /**
+     * Opens a [lang] block, whose language holds until its end.
+     *
+     * @throws OireMarkException
+     */
+    private function openLanguage(Line $line): void
+    {
+        $number = $line->number;
+        $language = $line->text;
+
+        if ($language === '') {
+            throw new OireMarkException(
+                ErrorId::LangWithoutCode,
+                $number,
+                'The tag [lang] needs a language code, such as [lang fr].',
+            );
+        }
+
+        $this->closeLeaf();
+        $outer = $this->language;
+        $inner = $outer->enterBlock($language);
+        $this->enterLanguage($inner);
+        $this->containers->open(new Container(
+            TagName::Language,
+            $number,
+            function(array $blocks) use ($number, $language, $outer, $inner): LangBlock {
+                $this->enterLanguage($outer);
+
+                return new LangBlock($number, $language, $blocks, $inner->directionWithin($outer));
+            },
+        ));
+    }
+
+    /**
      * Parses the title of a container, and returns the function that makes its node from its content.
      *
      * @throws OireMarkException
@@ -401,7 +451,9 @@ final class BlockScanner
         $number = $line->number;
         $address = $line->kind instanceof Tag ? $line->kind->address : null;
         $errors = new LineErrors($number);
-        $title = $line->text === '' ? null : $this->inline->collect($errors, $line->text, isLinkText: $address !== null);
+        $title = $line->text === ''
+            ? null
+            : $this->inline->collect($errors, $line->text, isLinkText: $address !== null, endsLine: false);
         $source = null;
 
         if ($address !== null) {

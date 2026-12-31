@@ -43,7 +43,7 @@ final class HeadingParser
         return new Heading(
             $line->number,
             (int) $line->marker[1],
-            $inline->collect($errors, $text),
+            $inline->collect($errors, $text, endsLine: $customId === null),
             $customId,
         );
     }

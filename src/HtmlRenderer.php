@@ -15,6 +15,7 @@ use OireMark\Node\DefinitionEntry;
 use OireMark\Node\DefinitionList;
 use OireMark\Node\DefinitionTerm;
 use OireMark\Node\Deleted;
+use OireMark\Node\Direction;
 use OireMark\Node\Document;
 use OireMark\Node\Emphasis;
 use OireMark\Node\HeaderScope;
@@ -26,6 +27,8 @@ use OireMark\Node\InlineNode;
 use OireMark\Node\Inserted;
 use OireMark\Node\ItemList;
 use OireMark\Node\Keyboard;
+use OireMark\Node\LangBlock;
+use OireMark\Node\LangSpan;
 use OireMark\Node\LineBreak;
 use OireMark\Node\Link;
 use OireMark\Node\ListItem;
@@ -131,6 +134,11 @@ final readonly class HtmlRenderer
                 '',
                 $block->blocks,
                 $this->renderElement('summary', $block->title),
+            ),
+            $block instanceof LangBlock => $this->renderParent(
+                'div',
+                self::languageAttributes($block->language, $block->direction),
+                $block->blocks,
             ),
             default => throw new InvalidArgumentException(sprintf('There is no HTML for %s.', $block::class)),
         };
@@ -327,6 +335,11 @@ final readonly class HtmlRenderer
             $inline instanceof Superscript => $this->renderElement('sup', $inline->content),
             $inline instanceof Keyboard => $this->renderElement('kbd', $inline->content),
             $inline instanceof Highlight => $this->renderElement('mark', $inline->content),
+            $inline instanceof LangSpan => $this->renderElement(
+                'span',
+                $inline->content,
+                self::languageAttributes($inline->language, $inline->direction),
+            ),
             default => throw new InvalidArgumentException(sprintf('There is no HTML for %s.', $inline::class)),
         };
     }
@@ -364,10 +377,19 @@ final readonly class HtmlRenderer
 
     /**
      * @param list<InlineNode> $content
+     * @param string           $attributes The attributes as HTML, with a space before each
      */
-    private function renderElement(string $name, array $content): string
+    private function renderElement(string $name, array $content, string $attributes = ''): string
     {
-        return "<{$name}>" . $this->renderInlines($content) . "</{$name}>";
+        return "<{$name}{$attributes}>" . $this->renderInlines($content) . "</{$name}>";
+    }
+
+    /**
+     * @param Direction|null $direction Null if the text around has the same one
+     */
+    private static function languageAttributes(string $language, ?Direction $direction): string
+    {
+        return ' lang="' . self::escape($language) . '"' . ($direction === null ? '' : " dir=\"{$direction->value}\"");
     }
 
     /**

@@ -6,6 +6,7 @@ namespace OireMark\Internal;
 
 use OireMark\ErrorId;
 use OireMark\Node\Image;
+use OireMark\Node\InlineContainerNode;
 use OireMark\Node\InlineNode;
 use OireMark\Node\Link;
 use OireMark\Node\Text;
@@ -44,7 +45,7 @@ final readonly class LinkBuilder
     {
         $content = MarkerPairer::build($tokens, $this->features, $this->errors);
         $target = Address::read($address, $this->features, $this->errors);
-        $this->checkName($tokens, $content);
+        $this->checkName($content);
 
         return new Link($this->errors->line, $content, $target->url, $target->name, PlainText::isMention($content));
     }
@@ -84,18 +85,24 @@ final readonly class LinkBuilder
     /**
      * Checks that a link with an image in it has a name for people who do not see the image.
      *
-     * @param list<string|InlineNode|Marker> $tokens
-     * @param list<InlineNode>               $content What the tokens became
+     * @param list<InlineNode> $content The text of the link
      */
-    public function checkName(array $tokens, array $content): void
+    public function checkName(array $content): void
     {
-        $hasImage = array_any($tokens, static fn(InlineNode|Marker|string $token): bool => $token instanceof Image);
-
-        if ($hasImage && Characters::isBlank(PlainText::of($content))) {
+        if (self::hasImage($content) && Characters::isBlank(PlainText::of($content))) {
             $this->errors->add(
                 ErrorId::UnnamedLinkedImage,
                 'The image in this link needs an alt text, because the link has no other text.',
             );
         }
+    }
+
+    /**
+     * @param list<InlineNode> $content
+     */
+    private static function hasImage(array $content): bool
+    {
+        return array_any($content, static fn(InlineNode $node): bool => $node instanceof Image
+            || ($node instanceof InlineContainerNode && self::hasImage($node->content)));
     }
 }

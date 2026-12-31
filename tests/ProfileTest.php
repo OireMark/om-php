@@ -95,6 +95,7 @@ final class ProfileTest extends TestCase
         yield 'comment' => [OireMarkFeature::Comments, "A\n[comment]\n[/comment]", 2];
         yield 'comment in the metadata' => [OireMarkFeature::Comments, "[meta]\n[comment]\n[/comment]\n[/meta]", 2];
         yield 'metadata' => [OireMarkFeature::Meta, "\n[meta]\ntitle: a\n[/meta]", 2];
+        yield 'language span' => [OireMarkFeature::LangSpans, 'A [lang fr]b[/lang]'];
         yield 'language block' => [OireMarkFeature::LangBlocks, "[lang fr]\nA\n[/lang]"];
         yield 'footnote reference' => [OireMarkFeature::Footnotes, "A\nb[fn1]", 2];
         yield 'footnote block' => [OireMarkFeature::Footnotes, "[fn]\n1. a\n[/fn]"];

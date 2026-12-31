@@ -210,8 +210,11 @@ final class LinkTest extends TestCase
         ];
         yield 'named image' => ['![*a*]{1x2}:[b] ![]:[c]', '![<strong>a</strong>]{1x2}:[b] ![]:[c]'];
 
-        yield 'language span before a colon' => ['[lang fr]a[/lang]:/b', '[lang fr]a[/lang]:/b'];
-        yield 'link at the end of a language span' => ['[lang fr][a]:/b[/lang]', '[lang fr]<a href="/b">a</a>[/lang]'];
+        yield 'language span before a colon' => ['[lang fr]a[/lang]:/b', '<span lang="fr">a</span>:/b'];
+        yield 'link at the end of a language span' => [
+            '[lang fr][a]:/b[/lang]',
+            '<span lang="fr"><a href="/b">a</a></span>',
+        ];
         yield 'language tag without its end' => ['[lang fr]:/a', '<a href="/a">lang fr</a>'];
         yield 'end of a language span in code' => ['[lang fr]:/a `[/lang]`', '<a href="/a">lang fr</a> <code>[/lang]</code>'];
         yield 'quote with a full stop after its address' => ['[quote]:/a.', '<a href="/a">quote</a>.'];

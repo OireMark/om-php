@@ -63,7 +63,8 @@ final class RowSplitter
                 $offset = $next + strcspn($row, self::SPECIAL, $next);
             }
 
-            $cells[] = new RawCell($delimiter === 2, mb_substr($row, $start, $offset - $start, '8bit'), $brace);
+            $text = mb_substr($row, $start, $offset - $start, '8bit');
+            $cells[] = new RawCell($delimiter === 2, $text, $brace, $offset === $end);
 
             // A delimiter at the end of the row only closes the last cell.
         } while ($offset + strspn($row, '|', $offset, 2) < $end);

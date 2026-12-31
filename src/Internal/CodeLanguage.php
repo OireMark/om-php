@@ -22,7 +22,7 @@ namespace OireMark\Internal;
  */
 
 /**
- * Checks the language identifier of a code block.
+ * Checks the language identifier of a code block, and the language code of a [lang] tag.
  *
  * @internal
  */
@@ -32,8 +32,8 @@ final class CodeLanguage
     private const string EXCLUDED = " \t\v\f[]\\`";
 
     /**
-     * Tells whether a part of a text is a single word that can name a language. An empty part is valid too, because
-     * the language is optional.
+     * Tells whether a part of a text is a single word that can name a language. An empty part is valid too: a
+     * code block needs no language, and a [lang] tag without one is an error of its own.
      */
     public static function isValid(string $text, int $start, int $end): bool
     {

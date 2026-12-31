@@ -7,6 +7,7 @@ namespace OireMark\Internal;
 use OireMark\ErrorId;
 use OireMark\Node\Code;
 use OireMark\Node\InlineNode;
+use OireMark\Node\LangSpan;
 use OireMark\OireMarkFeature;
 
 /**
@@ -39,9 +40,16 @@ final class InlineTokenizer
 
     /** The characters that can begin anything but plain text. */
     private const string SPECIAL = '\\`![]*_-+~^=';
+
+    /**
+     * How many language spans can be inside each other. Without a limit, a line of many tags would make a tree that is
+     * too deep to walk through, and writing it would take time in proportion to the square of its length.
+     */
+    private const int MAX_LANGUAGE_DEPTH = 16;
     private const string NO_BREAK_SPACE = "\u{A0}";
     private readonly BacktickRuns $backticks;
     private readonly BracketPairs $brackets;
+    private readonly LanguagePairs $languagePairs;
     private readonly SelfLinks $selfLinks;
     private readonly LinkBuilder $links;
     private int $offset = 0;
@@ -52,28 +60,36 @@ final class InlineTokenizer
     /** @var list<OpenConstruct> The links and images around the offset, the innermost last */
     private array $open = [];
 
+    /** @var list<OpenLanguage> The language spans around the offset, the innermost last */
+    private array $languages = [];
+
     /**
-     * The tokens before each open link and image. They are not kept in the constructs, because a list with two owners
-     * is copied when it changes, which would make a line of many links slow.
+     * The tokens before each open link, image and language span. They are not kept in the constructs, because a list
+     * with two owners is copied when it changes, which would make a line of many links slow.
      *
      * @var list<list<string|InlineNode|Marker>>
      */
     private array $outerTokens = [];
 
-    /** @var list<string|InlineNode|Marker> The tokens of the innermost link or image, or of the line */
+    /** @var list<string|InlineNode|Marker> The tokens of the innermost construct, or of the line */
     private array $tokens = [];
 
     /**
-     * @param bool $isLinkText Whether the whole text becomes a link
+     * @param LanguageContext $language   What holds for the language tags in the text
+     * @param bool            $isLinkText Whether the whole text becomes a link
+     * @param bool            $endsLine   Whether nothing follows the text on its line
      */
     public function __construct(
         private readonly FeatureSet $features,
         private readonly LineErrors $errors,
         private readonly string $text,
+        private readonly LanguageContext $language,
         private readonly bool $isLinkText = false,
+        private readonly bool $endsLine = true,
     ) {
         $this->backticks = new BacktickRuns($text);
         $this->brackets = new BracketPairs($text, $this->backticks);
+        $this->languagePairs = new LanguagePairs($text, $this->brackets);
         $this->selfLinks = new SelfLinks($text, $this->backticks);
         $this->links = new LinkBuilder($features, $errors);
     }
@@ -159,9 +175,15 @@ final class InlineTokenizer
     {
         $opening = $this->offset;
         $closing = $this->brackets->closing($opening);
+        $language = $this->innermostLanguage();
+        $languageEnd = $this->languagePairs->closing($opening);
 
         if ($closing === null) {
             $this->addText(1);
+        } elseif ($language?->closing === $opening) {
+            $this->closeLanguage($language, $closing);
+        } elseif ($languageEnd !== null) {
+            $this->openLanguage($closing, $languageEnd);
         } elseif ($this->brackets->addressEnd($opening) !== null) {
             $this->readLink($opening);
         } elseif ($this->brackets->isNoteReference($opening) && $this->text[$opening + 1] === 'f') {
@@ -232,15 +254,94 @@ final class InlineTokenizer
     {
         $tag = TagReader::read($this->text, $this->offset, $closing);
 
-        if ($tag?->name->isReserved() === true) {
-            $this->errors->add(ErrorId::ReservedTag, $tag->name->reservedMessage());
-        } elseif ($tag !== null && $tag->name !== TagName::Language) {
-            // [lang] can also begin and end a span within the line.
-            $this->errors->add(
-                ErrorId::BlockTagMidLine,
-                sprintf('The tag [%s%s] must stand alone on its line.', $tag->isClosing ? '/' : '', $tag->name->value),
-            );
+        if ($tag === null) {
+            return;
         }
+
+        if ($tag->name->isReserved()) {
+            $this->errors->add(ErrorId::ReservedTag, $tag->name->reservedMessage());
+        } elseif ($tag->name === TagName::Language) {
+            $this->checkLanguageTag($tag, $closing);
+        } else {
+            $this->reportTagMidLine($tag);
+        }
+    }
+
+    /**
+     * Reports a language tag that has no partner in the line, unless it is text.
+     */
+    private function checkLanguageTag(Tag $tag, int $closing): void
+    {
+        if ($tag->isClosing) {
+            if ($this->language->isInBlock) {
+                $this->reportTagMidLine($tag);
+            }
+        } elseif (!$tag->hasArgument($closing)) {
+            $this->features->check(OireMarkFeature::LangSpans, $this->errors);
+            $this->errors->add(ErrorId::LangWithoutCode, 'The tag [lang] needs a language code, such as [lang fr].');
+        } elseif ($this->endsLine && $closing === mb_strlen($this->text, '8bit') - 1) {
+            $this->reportTagMidLine($tag);
+        }
+    }
+
+    private function reportTagMidLine(Tag $tag): void
+    {
+        $this->errors->add(
+            ErrorId::BlockTagMidLine,
+            sprintf('The tag [%s%s] must stand alone on its line.', $tag->isClosing ? '/' : '', $tag->name->value),
+        );
+    }
+
+    /**
+     * Starts the text of a language span, whose markers pair only with each other.
+     *
+     * @param int $closing The offset of the bracket that closes the opening tag
+     * @param int $end     The offset of the closing tag
+     */
+    private function openLanguage(int $closing, int $end): void
+    {
+        if (count($this->languages) >= self::MAX_LANGUAGE_DEPTH) {
+            $this->errors->add(
+                ErrorId::NestingTooDeep,
+                sprintf('Language spans cannot be nested more than %d levels deep.', self::MAX_LANGUAGE_DEPTH),
+            );
+            $this->addText(1);
+
+            return;
+        }
+
+        $this->features->check(OireMarkFeature::LangSpans, $this->errors);
+        $start = TagReader::read($this->text, $this->offset, $closing)->argumentOffset ?? $closing;
+        $language = $this->slice($start, $closing - $start);
+        $outer = $this->innermostLanguage()->context ?? $this->language;
+        $this->languages[] = new OpenLanguage($language, $end, $outer->enterSpan($language));
+        $this->outerTokens[] = $this->tokens;
+        $this->tokens = [];
+        $this->offset = $closing + 1;
+    }
+
+    /**
+     * @param OpenLanguage $span    The innermost language span
+     * @param int          $closing The offset of the bracket that closes the closing tag
+     */
+    private function closeLanguage(OpenLanguage $span, int $closing): void
+    {
+        array_pop($this->languages);
+        $outer = $this->innermostLanguage()->context ?? $this->language;
+        $node = new LangSpan(
+            $this->errors->line,
+            $span->language,
+            MarkerPairer::build($this->tokens, $this->features, $this->errors),
+            $span->context->directionWithin($outer),
+        );
+        $this->tokens = array_pop($this->outerTokens) ?? [];
+        $this->tokens[] = $node;
+        $this->offset = $closing + 1;
+    }
+
+    private function innermostLanguage(): ?OpenLanguage
+    {
+        return $this->languages[count($this->languages) - 1] ?? null;
     }
 
     /**

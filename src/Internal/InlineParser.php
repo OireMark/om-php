@@ -34,11 +34,14 @@ use OireMark\Node\InlineNode;
 final readonly class InlineParser
 {
     /**
-     * @param FeatureSet $features What the document may use
+     * @param FeatureSet      $features What the document may use
+     * @param LanguageContext $language What holds for the language tags in the text
      */
-    public function __construct(private FeatureSet $features) {}
+    public function __construct(private FeatureSet $features, private LanguageContext $language) {}
 
     /**
+     * Parses text that reaches to the end of its line.
+     *
      * @param int    $line The line of the document
      * @param string $text Valid UTF-8 without line ends, trimmed at both ends
      *
@@ -60,16 +63,18 @@ final readonly class InlineParser
      *
      * @param LineErrors $errors     Gets the errors, for the caller to throw the first one
      * @param bool       $isLinkText Whether the whole text becomes a link, so that no other link can be in it
+     * @param bool       $endsLine   Whether nothing follows the text on its line. A [lang xx] at the end of a line
+     *                               begins a block, which it cannot do after other text
      *
      * @return list<InlineNode>
      */
-    public function collect(LineErrors $errors, string $text, bool $isLinkText = false): array
+    public function collect(LineErrors $errors, string $text, bool $isLinkText = false, bool $endsLine = true): array
     {
-        $tokens = (new InlineTokenizer($this->features, $errors, $text, $isLinkText))->tokenize();
+        $tokens = (new InlineTokenizer($this->features, $errors, $text, $this->language, $isLinkText, $endsLine))->tokenize();
         $content = MarkerPairer::build($tokens, $this->features, $errors);
 
         if ($isLinkText) {
-            (new LinkBuilder($this->features, $errors))->checkName($tokens, $content);
+            (new LinkBuilder($this->features, $errors))->checkName($content);
         }
 
         return $content;

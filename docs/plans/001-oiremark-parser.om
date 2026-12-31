@@ -256,14 +256,15 @@ h3. Task 13: Parse language spans and blocks
 
 h4. Files
 
-* Create: `src/Node/LangSpan.php`, `src/Node/LangBlock.php`, `src/Internal/TextDirection.php`
+* Create: `src/Node/LangSpan.php`, `src/Node/LangBlock.php`, `src/Node/Direction.php`, `src/Internal/TextDirection.php`, `LanguageContext.php`, `LanguagePairs.php`, `OpenLanguage.php`, and `tests/LangTest.php`
+* Modify: `src/Internal/BlockScanner.php`, `InlineTokenizer.php`, `InlineParser.php`, `BracketPairs.php`, `LinkBuilder.php`, `TagReader.php`, `CodeLanguage.php`, `Container.php`, `HeadingParser.php`, `RawCell.php`, `RowSplitter.php`, `TableBuilder.php`, `Resolver.php`, `src/HtmlRenderer.php`
 
 h4. Steps
 
-* [ ] Tell spans from blocks, and leave unclosed spans as text
-* [ ] Check the feature `LangSpans`, the only one that the parser does not check yet, with a line in `ProfileTest::provideUses()`
-* [ ] Derive the direction from the script and language lists, compared with the surrounding text
-* [ ] `17-lang` and the remaining cases of `02-whitespace` pass
+* [x] Tell spans from blocks, and leave unclosed spans as text
+* [x] Check the feature `LangSpans`, the only one that the parser does not check yet, with a line in `ProfileTest::provideUses()`
+* [x] Derive the direction from the script and language lists, compared with the surrounding text
+* [x] `17-lang` and the remaining cases of `02-whitespace` pass
 
 h3. Task 14: Parse footnotes
 
@@ -415,6 +416,15 @@ Record every disagreement here, with the case or the section it concerns, and ho
 * [ ] *A `[meta]` within a line (Section 1, "Placement"; Section 2, "Block Element Line-Start Requirement").* For `Text [meta]`, the table lists `meta-not-first` before `block-tag-mid-line`, and there is content before the tag. But Section 2 says for closing tags that placement is checked first. No case covers this. Suggested rule: placement is checked first for opening tags too, because a tag within a line does not begin a block. So `Text [meta]` is a `block-tag-mid-line` error, just as `Text [quote]` inside a note is not `invalid-nesting`. The parser here works that way.
 * [ ] *What belongs to a feature (Section 23, "Profile Feature Matrix").* The standard profiles leave no doubt, but custom sets do. No case covers this. Suggested rule: code spans belong to inline formatting. The source of a quote needs links as well as quotes, because it becomes a link in the output. Only what works as markup counts: unpaired markers and a backslash before a letter are text in every set. The parser here works that way.
 * [ ] *The warning for a missing space where headings are not allowed (Section 22, "Warnings").* In the `basic` profile, `h2.Title` would get the warning `heading-missing-space`, but adding the space makes the line an error. No case covers this. Suggested rule: warn only if the profile allows headings. The parser here works that way.
+* [ ] *How deep language spans may nest (Section 17; Section 21, "Nesting Depth"; the guide, "Security and Limits").* The limit of 16 levels covers containers and lists only, so by the text any number of spans can stand inside each other. The guide relies on the limit to keep recursion in the renderer bounded. Without one, a single line of 1 MB makes a tree more than 60,000 levels deep, which PHP cannot walk through (it gives up between 10,000 and 20,000 levels), and whose HTML is copied once for each level. No case covers this. Suggested rule: at most 16 language spans inside each other, counted for themselves and not together with the blocks around them. The 17th is a `nesting-too-deep` error on its line. Tags that are text do not count. The parser here works that way. This is stricter than the text, so it needs a decision.
+* [ ] *What a language code is (Section 17).* A code is required but not checked, and it is open whether `[lang fr de]` or `[lang see below]` has one. An HTML `lang` attribute with a space in it is not valid. No case covers this. Suggested rule: as for the language of a code block, a code is one word without whitespace, square brackets, backslashes and backticks. With anything else, `[lang ...]` is not a tag, so it is text. The parser here works that way.
+* [ ] *Which tags form a language span (Section 17).* An opening tag is text if no `[/lang]` follows it on its line. It is open what happens in `[lang fr]a [lang de]b[/lang]`, where one closing tag follows two opening ones. No case covers this. Suggested rule: a closing tag closes the innermost open span, and an opening tag that is left over is text and does not count for the direction of the text around. So only the second tag begins a span here. The parser here works that way.
+* [ ] *Language spans and link text that overlap (Section 5, "Pairing Algorithm"; Section 17).* It is open what `[a [lang fr]b]:/c d[/lang]` gives, where a span begins in the text of a link and ends after it, and the same the other way round. No case covers this. Suggested rule: language tags in the text of a link or an image pair only with each other, as markers do. All others are text there. Brackets that are not a link do not matter. The parser here works that way.
+* [ ] *When `[lang xx]` begins a block (Section 2, "Inline vs. Block Determination").* What counts is a newline after the tag, but in a title, a table cell or a heading with a custom ID, something else can follow it, for example in `[note A [lang fr]]`, `| [lang fr] |` or `h2. A [lang fr] {#a}`. No case covers this. Suggested rule: only a tag at the very end of its line is a block tag, so these three are text, like any span that is not closed. `* [lang fr]` is a `block-tag-mid-line` error, because the marker stands before the tag. The parser here works that way.
+* [ ] *A `[/lang]` before other text (Section 17; Section 2, "Block Element Line-Start Requirement").* With no span or block open, a `[/lang]` after other text is literal. It is open what `[/lang] a` is, where the text comes after the tag. No case covers this. Suggested rule: the same. If any `[lang]` block is open around the line, not only the innermost block, a closing tag without a span is a `block-tag-mid-line` error wherever it stands in the line. The parser here works that way.
+* [ ] *Language spans in an alt text (Section 8, "Basic Image").* Alt text is plain text without formatting markers, and it is open whether the tags of a language span stay in it. An attribute cannot name the language of a part of it. No case covers this. Suggested rule: the tags are removed and their text is kept, as with formatting markers. The parser here works that way.
+* [ ] *A language span without text (Section 17).* It is open what `[lang fr][/lang]` gives. Markers need content, but nothing is said about spans. No case covers this. Suggested rule: it is an empty span, as empty blocks are valid too. The parser here works that way.
+* [ ] *`[lang]` without a code where language spans are not allowed (Section 22, "Errors").* With a custom set of features without language spans, it is open whether `a [lang] b` is a `lang-without-code` or a `feature-not-in-profile` error. No case covers this. Suggested rule: `feature-not-in-profile`, which the table lists first, as for a `[def]` without a term. The parser here works that way.
 
 h2. After this plan
 

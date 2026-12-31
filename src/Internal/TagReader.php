@@ -54,7 +54,7 @@ final class TagReader
             || ($hasArgument && !self::isArgument($text, $argumentOffset, $closing))
             || ($digits !== '' && ($name !== TagName::Endnotes || $isClosing || $hasArgument))
             || !self::isForm($name, $isClosing, $hasArgument)
-            || ($name === TagName::Code && !CodeLanguage::isValid($text, $argumentOffset, $closing))
+            || (($name === TagName::Code || $name === TagName::Language) && !CodeLanguage::isValid($text, $argumentOffset, $closing))
         ) {
             return null;
         }
