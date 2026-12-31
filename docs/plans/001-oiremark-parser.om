@@ -120,10 +120,10 @@ h4. Files
 
 h4. Steps
 
-* [ ] Code spans, then escapes, in the order of the spec's pairing algorithm
-* [ ] Formatting markers with one pass and a stack, boundary rules for all scripts included
-* [ ] `05-inline` and `06-escaping` pass, except cases that need later tasks
-* [ ] Test that a line of many thousand unpaired markers is parsed in proportional time
+* [x] Code spans, then escapes, in the order of the spec's pairing algorithm
+* [x] Formatting markers with one pass and a stack, boundary rules for all scripts included
+* [x] `05-inline` and `06-escaping` pass, except cases that need later tasks
+* [x] Test that a line of many thousand unpaired markers is parsed in proportional time
 
 h3. Task 5: Parse headings and give them IDs
 
@@ -296,11 +296,18 @@ h2. Technical details
 h3. Public API
 
 [code php]
+use OireMark\Exception\OireMarkException;
 use OireMark\OireMarkParser;
 use OireMark\OireMarkProfile;
 
 $parser = new OireMarkParser(profile: OireMarkProfile::Basic, taskLabel: 'Done');
-$result = $parser->toHtml($source);
+
+try {
+    $result = $parser->toHtml($source);
+} catch (OireMarkException $exception) {
+    echo $exception->id->value, ' on line ', $exception->documentLine, ': ', $exception->getMessage(), PHP_EOL;
+    exit(1);
+}
 
 echo $result->html;
 
@@ -308,6 +315,8 @@ foreach ($result->warnings as $warning) {
     echo $warning->id->value, ' on line ', $warning->line, PHP_EOL;
 }
 [/code]
+
+`documentLine` is the line of the document. `getLine()` returns a line of PHP code, as in every other exception, so that logs and stack traces stay correct.
 
 The constructor also takes `features`, a list of `OireMarkFeature` cases to use instead of a profile, `backLinkSymbol`, and `slugger`, a closure that gets the text of a heading and the language of the document (or null) and returns the ID. Giving both a profile and features is an `InvalidArgumentException`.
 
@@ -332,6 +341,7 @@ Record every disagreement here, with the case or the section it concerns, and ho
 * [ ] *What counts as whitespace when HTML is compared (`tests/README.md`, "Comparing HTML", step 2).* The rule deletes each run of whitespace that contains a newline, but does not say which characters are whitespace. A no-break space matters: `\s` in .NET and JavaScript matches it, and in PHP it does not. No case depends on it today. Suggested rule: only space, tab, line feed, carriage return and form feed count, as in HTML, so a no-break space is never deleted. The comparer here works that way.
 * [ ] *Invalid UTF-8 after another error (Section 22, "Errors"; the guide, "Decode").* The spec reports the first error found from top to bottom. The guide validates the whole input before anything else, so for a document with `Text [note]` on line 1 and an invalid byte on line 5 it gives `invalid-utf8 5`, and the spec gives `block-tag-mid-line 1`. No case covers this. Suggested rule: keep the spec's text, let the guide check each line when its turn comes, and add a case. The parser here works that way.
 * [ ] *Which characters are whitespace at the ends of a line (Section 2, "Newline Significance" and "Line Preparation").* The spec does not name them. Section 5 defines whitespace by the Unicode White_Space property, but for the marker boundaries, and Section 6 says that a typed no-break space is preserved. So it is open whether a line that holds only a no-break space is blank, and whether one at the end of a line is removed. No case covers this. Suggested rule: only spaces and tabs count, as after a marker, here and wherever else the spec trims text (cells, `[meta]` values, addresses). The parser here works that way.
+* [ ] *The name of the line in an error (the guide, "Errors and Warnings").* The guide gives the exception a field `line`. In PHP, every exception already has a `line`, the one in the PHP code, and overwriting it makes logs point to the wrong place. Here the field is called `documentLine`. No case depends on it. Suggested rule: let the guide name the field `documentLine` where the platform's exceptions already have a line.
 
 h2. After this plan
 

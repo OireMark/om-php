@@ -6,11 +6,21 @@ namespace OireMark;
 
 use InvalidArgumentException;
 use OireMark\Node\BlockNode;
+use OireMark\Node\Code;
+use OireMark\Node\Deleted;
 use OireMark\Node\Document;
+use OireMark\Node\Emphasis;
+use OireMark\Node\Highlight;
 use OireMark\Node\InlineNode;
+use OireMark\Node\Inserted;
+use OireMark\Node\Keyboard;
 use OireMark\Node\LineBreak;
 use OireMark\Node\Paragraph;
+use OireMark\Node\Strong;
+use OireMark\Node\Subscript;
+use OireMark\Node\Superscript;
 use OireMark\Node\Text;
+use OireMark\Node\Underline;
 
 /**
  * OmPHP, a parser for the OireMark markup language
@@ -72,8 +82,26 @@ final class HtmlRenderer
         return match (true) {
             $inline instanceof Text => self::escape($inline->text),
             $inline instanceof LineBreak => "<br>\n",
+            $inline instanceof Code => '<code>' . self::escape($inline->code) . '</code>',
+            $inline instanceof Strong => $this->renderElement('strong', $inline->content),
+            $inline instanceof Emphasis => $this->renderElement('em', $inline->content),
+            $inline instanceof Underline => $this->renderElement('u', $inline->content),
+            $inline instanceof Deleted => $this->renderElement('del', $inline->content),
+            $inline instanceof Inserted => $this->renderElement('ins', $inline->content),
+            $inline instanceof Subscript => $this->renderElement('sub', $inline->content),
+            $inline instanceof Superscript => $this->renderElement('sup', $inline->content),
+            $inline instanceof Keyboard => $this->renderElement('kbd', $inline->content),
+            $inline instanceof Highlight => $this->renderElement('mark', $inline->content),
             default => throw new InvalidArgumentException(sprintf('There is no HTML for %s.', $inline::class)),
         };
+    }
+
+    /**
+     * @param list<InlineNode> $content
+     */
+    private function renderElement(string $name, array $content): string
+    {
+        return "<{$name}>" . $this->renderInlines($content) . "</{$name}>";
     }
 
     /**

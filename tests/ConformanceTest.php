@@ -105,7 +105,7 @@ final class ConformanceTest extends TestCase
         try {
             $result = (new OireMarkParser(profile: $case->profile))->toHtml($case->input);
         } catch (OireMarkException $exception) {
-            return new Outcome(null, $exception->id->value . ' ' . $exception->getLine());
+            return new Outcome(null, $exception->id->value . ' ' . $exception->documentLine);
         }
 
         return new Outcome($result->html, null, array_map(

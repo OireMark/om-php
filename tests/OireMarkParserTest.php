@@ -84,7 +84,8 @@ final class OireMarkParserTest extends TestCase
             self::fail('There was no exception.');
         } catch (OireMarkException $exception) {
             self::assertSame(ErrorId::InvalidUtf8, $exception->id);
-            self::assertSame(2, $exception->getLine());
+            self::assertSame(2, $exception->documentLine);
+            self::assertStringEndsWith('.php', $exception->getFile());
             self::assertNotSame('', $exception->getMessage());
         }
     }

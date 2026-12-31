@@ -27,22 +27,21 @@ use OireMark\ErrorId;
 /**
  * The first error in a document.
  *
- * getLine() returns the line of the document, counted from 1, and not of the PHP code that found the error.
+ * Its $documentLine is the line of the document. getLine() returns a line of PHP code, as in any exception.
  *
  * @psalm-api
  */
 final class OireMarkException extends Exception
 {
     /**
-     * @param int    $line    The line of the document, counted from 1
-     * @param string $message A description for people. It can change in any version, so check the ID instead
+     * @param int    $documentLine The line of the document that has the error, counted from 1
+     * @param string $message      A description for people. It can change in any version, so check the ID instead
      */
     public function __construct(
         public readonly ErrorId $id,
-        int $line,
+        public readonly int $documentLine,
         string $message,
     ) {
         parent::__construct($message);
-        $this->line = $line;
     }
 }

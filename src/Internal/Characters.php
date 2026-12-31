@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OireMark\Internal;
+
+/**
+ * OmPHP, a parser for the OireMark markup language
+ * Copyright © 2026 André Polykanine, Oire Software, https://oire.org/
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * Finds and classifies single characters in valid UTF-8 by byte offsets.
+ *
+ * @internal
+ */
+final class Characters
+{
+    /**
+     * Returns the character that ends right before an offset, or an empty string at the start of the text.
+     */
+    public static function before(string $text, int $offset): string
+    {
+        $start = max(0, $offset - 1);
+
+        // The bytes of a character after its first one are 10xxxxxx.
+        while ($start > 0 && (ord($text[$start]) & 0xC0) === 0x80) {
+            --$start;
+        }
+
+        return mb_substr($text, $start, $offset - $start, '8bit');
+    }
+
+    /**
+     * Returns the character that starts at an offset, or an empty string at the end of the text.
+     */
+    public static function at(string $text, int $offset): string
+    {
+        if ($offset >= mb_strlen($text, '8bit')) {
+            return '';
+        }
+
+        $firstByte = ord($text[$offset]);
+        $length = match (true) {
+            $firstByte < 0x80 => 1,
+            $firstByte < 0xE0 => 2,
+            $firstByte < 0xF0 => 3,
+            default => 4,
+        };
+
+        return mb_substr($text, $offset, $length, '8bit');
+    }
+
+    /**
+     * Tells whether a character has the Unicode property White_Space.
+     */
+    public static function isWhitespace(string $character): bool
+    {
+        // Not \s: in PCRE it also matches U+180E, which has not been whitespace since Unicode 6.3.
+        return preg_match('/^[\\p{Z}\\x{9}-\\x{D}\\x{85}]/u', $character) === 1;
+    }
+
+    /**
+     * Tells whether a character is a letter, a combining mark or a number in any script.
+     */
+    public static function isLetterOrDigit(string $character): bool
+    {
+        return preg_match('/^[\\p{L}\\p{M}\\p{N}]/u', $character) === 1;
+    }
+}

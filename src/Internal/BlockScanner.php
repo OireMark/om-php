@@ -7,7 +7,6 @@ namespace OireMark\Internal;
 use OireMark\Exception\OireMarkException;
 use OireMark\Node\BlockNode;
 use OireMark\Node\InlineNode;
-use OireMark\Node\Text;
 
 /**
  * OmPHP, a parser for the OireMark markup language
@@ -69,7 +68,7 @@ final class BlockScanner
             return;
         }
 
-        $this->addText($number, self::parseInline($number, $line));
+        $this->addText($number, InlineParser::parse($number, $line));
     }
 
     /**
@@ -92,13 +91,5 @@ final class BlockScanner
             $this->blocks[] = $this->paragraph->build();
             $this->paragraph = null;
         }
-    }
-
-    /**
-     * @return list<InlineNode>
-     */
-    private static function parseInline(int $number, string $text): array
-    {
-        return [new Text($number, $text)];
     }
 }

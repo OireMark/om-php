@@ -62,7 +62,7 @@ final class LineReaderTest extends TestCase
             self::fail('There was no exception.');
         } catch (OireMarkException $exception) {
             self::assertSame(ErrorId::InvalidUtf8, $exception->id);
-            self::assertSame($line, $exception->getLine());
+            self::assertSame($line, $exception->documentLine);
         }
     }
 
