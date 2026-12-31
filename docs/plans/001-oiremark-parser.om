@@ -84,15 +84,15 @@ h3. Task 2: Run the conformance suite
 h4. Files
 
 * Create: `tests/ConformanceTest.php`, `tests/pending-cases.txt`
-* Create: `tests/Support/CaseReader.php`, `tests/Support/ConformanceCase.php`, `tests/Support/HtmlComparer.php`, with tests for the reader and the comparer
+* Create: `tests/Support/CaseReader.php`, `tests/Support/ConformanceCase.php`, `tests/Support/Outcome.php`, `tests/Support/HtmlComparer.php`, with tests for the reader and the comparer
 
 h4. Steps
 
-* [ ] Read the cases as `spec/tests/README.md` describes: options, input as text or hexadecimal bytes, expected HTML or error, warnings
-* [ ] Check that the number of cases found equals the number of level-3 headings with an ID, so that a mistake in the reader can't lose cases
-* [ ] Compare HTML as trees by the README's rules, with exact text inside `<pre>`
-* [ ] Test the comparer itself: equal and different attributes, whitespace with and without a line break, `&nbsp;`
-* [ ] List all cases as pending
+* [x] Read the cases as `spec/tests/README.md` describes: options, input as text or hexadecimal bytes, expected HTML or error, warnings
+* [x] Check that the number of cases found equals the number of level-3 headings with an ID, so that a mistake in the reader can't lose cases
+* [x] Compare HTML as trees by the README's rules, with exact text inside `<pre>`
+* [x] Test the comparer itself: equal and different attributes, whitespace with and without a line break, `&nbsp;`
+* [x] List all cases as pending
 
 h3. Task 3: Convert plain paragraphs
 
@@ -329,6 +329,7 @@ h2. Findings for the spec
 Record every disagreement here, with the case or the section it concerns, and how it was settled.
 
 * [x] *Lowercasing in generated IDs (Section 3).* The spec asks for "the default Unicode mapping", but languages differ. For the heading `ΟΔΟΣ`, PHP and JavaScript give `οδος`, and .NET gives `οδοσ`. For `İ`, PHP and JavaScript give two characters, and .NET leaves the letter as it is. Agreed rule: map each character on its own with Unicode's simple lowercase mapping, which gives `οδοσ` and `i`. In PHP that is `MB_CASE_LOWER_SIMPLE`. Pull request 6 in `om-spec` added it.
+* [ ] *What counts as whitespace when HTML is compared (`tests/README.md`, "Comparing HTML", step 2).* The rule deletes each run of whitespace that contains a newline, but does not say which characters are whitespace. A no-break space matters: `\s` in .NET and JavaScript matches it, and in PHP it does not. No case depends on it today. Suggested rule: only space, tab, line feed, carriage return and form feed count, as in HTML, so a no-break space is never deleted. The comparer here works that way.
 
 h2. After this plan
 
