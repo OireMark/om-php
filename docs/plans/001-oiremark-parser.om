@@ -29,7 +29,7 @@ h2. Done when
 * [ ] OmPHP converts this plan to HTML without an error or a warning
 * [ ] Every disagreement found in the spec, the guide or the tests is settled in `om-spec`, and the submodule points to the commit that settles it
 * [ ] The README covers installation, both calls, profiles, options, errors and warnings
-* [ ] All validation commands pass, and CI is green on PHP 8.3, 8.4 and 8.5
+* [ ] All validation commands pass, and CI is green on PHP 8.4, 8.5 and 8.6
 
 h2. Validation commands
 
@@ -37,15 +37,17 @@ h2. Validation commands
 * test: `composer test` (PHPUnit, the conformance suite included)
 * code style and static analysis: `composer lint` (PHP CS Fixer, then Psalm)
 
-Without a local PHP or Composer, run them in Docker, for example `docker compose run --rm php composer test`.
+Run them in Docker, from WSL, as in Oire's other PHP libraries: `docker compose run --rm php composer test`. That uses PHP 8.5. For the other versions, build the image with the `PHP_VERSION` argument, for example `docker build --build-arg PHP_VERSION=8.6 -t om-php86 .`, then `docker run --rm -v "$PWD":/app om-php86 composer test`.
+
+PHP CS Fixer doesn't run on PHP 8.6 yet, so there `composer psalm` replaces `composer lint`.
 
 h2. Context
 
 * *What to follow:* the spec and the tests come first, then the guide. They are in the `spec` submodule: `spec/specs/v1.0.0.md`, `spec/tests` and `spec/docs/parser-design.md`. Read the guide in full before the first task.
-* *Model repository:* [app-attest]:[app-attest], in `C:/repos/Oire/app-attest`. Copy its `composer.json` layout, `ci.yml`, `release.yml`, Dependabot settings, `Dockerfile`, `compose.yaml`, `phpunit.xml.dist`, `psalm.xml.dist`, `.php-cs-fixer.dist.php`, license headers and code conventions.
-* *PHP:* 8.3 and later, with the `mbstring` and `intl` extensions. `intl` is needed for `Normalizer`, which generated IDs depend on. There are no other runtime dependencies.
+* *Model repository:* [app-attest]:[app-attest], at the current state of its `master` branch. Copy its `composer.json` layout with the `test`, `cs`, `psalm` and `lint` scripts, `ci.yml`, `release.yml`, Dependabot settings, `Dockerfile`, `compose.yaml`, `phpunit.xml.dist`, `psalm.xml.dist`, `.php-cs-fixer.dist.php`, license headers and code conventions.
+* *PHP:* 8.4 and later, with the `mbstring` and `intl` extensions. `intl` is needed for `Normalizer`, which generated IDs depend on. The official Docker images lack `intl`, and the one for 8.6 lacks `mbstring` too, so the `Dockerfile` installs both. There are no other runtime dependencies.
 * *Code style:* `oire/php-code-style` turns `substr` and `strlen` into `mb_substr` and `mb_strlen` without an encoding. On UTF-8 text these walk through the string on every call, which makes a parser slow on long lines. Work with byte offsets, and always pass `'8bit'`.
-* *Comparing HTML:* PHP 8.3 has no HTML5 parser of its own, so the tests use `masterminds/html5` as a development dependency.
+* *Comparing HTML:* the tests use PHP's own HTML5 parser, `Dom\HTMLDocument`, which exists since PHP 8.4. It reads a fragment through `innerHTML`.
 
 h2. Development approach
 
@@ -71,6 +73,7 @@ h4. Files
 h4. Steps
 
 * [ ] Adapt the files from app-attest: package `oiremark/om-php`, namespace `OireMark`, extensions `mbstring` and `intl`
+* [ ] Test on PHP 8.4, 8.5 and 8.6 in CI, without the code style check on 8.6
 * [ ] Let CI check out the submodule, and let Dependabot watch Composer, GitHub Actions and Git submodules
 * [ ] Add a step to CI that installs the Composer archive without development dependencies and converts a short document
 * [ ] Write `CLAUDE.md` with the commands, the structure, and the rules from "Development approach"
@@ -306,6 +309,15 @@ foreach ($result->warnings as $warning) {
 
 The constructor also takes `features`, a list of `OireMarkFeature` cases to use instead of a profile, and `backLinkSymbol`. Giving both a profile and features is an `InvalidArgumentException`.
 
+h3. Layout
+
+This is a library, not a Symfony application, so there are no folders by kind of class, such as `src/Service` or `src/Enum`. Folders say what a class is for:
+
+* `src` itself holds what an application uses: the parser, its options, its result and the renderer.
+* `src/Node` holds the document tree.
+* `src/Exception` holds the exception.
+* `src/Internal` holds everything an application must not use.
+
 h3. Left out on purpose
 
 The spec allows typographic replacements and opening links in a new window as options that are off by default. This version offers neither.
@@ -314,7 +326,7 @@ h2. Findings for the spec
 
 Record every disagreement here, with the case or the section it concerns, and how it was settled.
 
-* [ ] *Lowercasing in generated IDs (Section 3).* The spec asks for "the default Unicode mapping", but languages differ. For the heading `ΟΔΟΣ`, PHP 8.3 and JavaScript give `οδος`, and .NET gives `οδοσ`. For `İ`, PHP and JavaScript give two characters, and .NET leaves the letter as it is. Suggested rule: map each character on its own with Unicode's simple lowercase mapping, which gives `οδοσ` and `i`. In PHP that is `MB_CASE_LOWER_SIMPLE`.
+* [ ] *Lowercasing in generated IDs (Section 3).* The spec asks for "the default Unicode mapping", but languages differ. For the heading `ΟΔΟΣ`, PHP and JavaScript give `οδος`, and .NET gives `οδοσ`. For `İ`, PHP and JavaScript give two characters, and .NET leaves the letter as it is. Suggested rule: map each character on its own with Unicode's simple lowercase mapping, which gives `οδοσ` and `i`. In PHP that is `MB_CASE_LOWER_SIMPLE`.
 
 h2. After this plan
 
