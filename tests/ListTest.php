@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace OireMark\Tests;
 
-use OireMark\Exception\OireMarkException;
 use OireMark\Node\ItemList;
 use OireMark\Node\ListItem;
 use OireMark\Node\TaskState;
 use OireMark\OireMarkParser;
-use OireMark\OireMarkWarning;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -127,15 +126,7 @@ final class ListTest extends TestCase
     #[DataProvider('provideErrors')]
     public function testReportsError(string $input, string $error): void
     {
-        try {
-            (new OireMarkParser())->parse($input);
-        } catch (OireMarkException $exception) {
-            self::assertSame($error, $exception->id->value . ' ' . $exception->documentLine);
-
-            return;
-        }
-
-        self::fail('There is no error.');
+        self::assertSame($error, Reports::findError($input));
     }
 
     /**
@@ -161,10 +152,7 @@ final class ListTest extends TestCase
     #[DataProvider('provideWarnings')]
     public function testWarns(string $input, array $warnings): void
     {
-        self::assertSame($warnings, array_map(
-            static fn(OireMarkWarning $warning): string => $warning->id->value . ' ' . $warning->line,
-            (new OireMarkParser())->toHtml($input)->warnings,
-        ));
+        self::assertSame($warnings, Reports::describeWarnings((new OireMarkParser())->toHtml($input)->warnings));
     }
 
     /**

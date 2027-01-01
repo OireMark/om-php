@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace OireMark\Internal;
 
+use LogicException;
+
 /**
  * OmPHP, a parser for the OireMark markup language
  * Copyright © 2026 André Polykanine, Oire Software, https://oire.org/
@@ -41,7 +43,7 @@ final class LanguagePairs
 
     public function __construct(private readonly string $text, private readonly BracketPairs $brackets)
     {
-        if (!str_contains($text, '[/lang]')) {
+        if (!str_contains($text, TagReader::LANGUAGE_END)) {
             return;
         }
 
@@ -79,7 +81,7 @@ final class LanguagePairs
 
     private function addTag(int $opening): void
     {
-        $closing = $this->brackets->closing($opening) ?? $opening;
+        $closing = $this->brackets->closing($opening) ?? throw new LogicException('Nothing closes the brackets.');
         $tag = TagReader::read($this->text, $opening, $closing);
 
         if ($tag?->name !== TagName::Language) {

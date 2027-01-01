@@ -7,9 +7,9 @@ namespace OireMark\Tests;
 use FilesystemIterator;
 use OireMark\Exception\OireMarkException;
 use OireMark\OireMarkParser;
-use OireMark\OireMarkWarning;
 use OireMark\Tests\Support\CaseReader;
 use OireMark\Tests\Support\HtmlChecker;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -51,10 +51,7 @@ final class PlanTest extends TestCase
                 self::fail(sprintf('%s, line %d: %s', $path, $exception->documentLine, $exception->getMessage()));
             }
 
-            self::assertSame([], array_map(
-                static fn(OireMarkWarning $warning): string => $warning->id->value . ' ' . $warning->line,
-                $result->warnings,
-            ), $path);
+            self::assertSame([], Reports::describeWarnings($result->warnings), $path);
             self::assertNull(HtmlChecker::findProblem($result->html), $path);
         }
     }

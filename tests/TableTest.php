@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace OireMark\Tests;
 
 use Closure;
-use OireMark\Exception\OireMarkException;
 use OireMark\Node\CellAlignment;
+use OireMark\Node\Document;
 use OireMark\Node\HeaderScope;
 use OireMark\Node\More;
 use OireMark\Node\Table;
 use OireMark\OireMarkParser;
 use OireMark\Tests\Support\Growth;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -144,6 +145,10 @@ final class TableTest extends TestCase
                 . '<tbody><tr><td style="text-align: right">b</td><td>c</td></tr></tbody></table>',
         ];
         yield 'alignment marker after a span' => ['||{2}> A ||', self::head('<th scope="col" colspan="2">&gt; A</th>')];
+        yield 'text directly after an alignment marker' => [
+            '||<A ||<>B ||',
+            self::head('<th scope="col" style="text-align: left">A</th><th scope="col" style="text-align: justify">B</th>'),
+        ];
         yield 'braces after a marker that is content' => [
             "| a |\n||>{2} b |",
             self::body('<td>a</td>', '<th scope="row">&gt;{2} b</th>'),
@@ -169,6 +174,17 @@ final class TableTest extends TestCase
             "|{x2} a | b |{x3} c |\n| d |\n|{2} e |",
             self::body('<td rowspan="2">a</td><td>b</td><td rowspan="3">c</td>', '<td>d</td>', '<td colspan="2">e</td>'),
         ];
+        yield 'column span under a row span in a later column' => [
+            "| a |{x2} b |\n| c |\n|{2} d |",
+            self::body('<td>a</td><td rowspan="2">b</td>', '<td>c</td>', '<td colspan="2">d</td>'),
+        ];
+        yield 'alignments under a row span in a later column' => [
+            "||< A ||>{x2} B ||\n||< C ||\n| d | e |",
+            '<table><thead><tr><th scope="col" style="text-align: left">A</th>'
+                . '<th scope="col" style="text-align: right" rowspan="2">B</th></tr>'
+                . '<tr><th scope="col" style="text-align: left">C</th></tr></thead>'
+                . '<tbody><tr><td style="text-align: left">d</td><td style="text-align: right">e</td></tr></tbody></table>',
+        ];
 
         yield 'blank line between tables' => ["| a |\n\n| b | c |", self::body('<td>a</td>') . self::body('<td>b</td><td>c</td>')];
         yield 'table after a definition' => ["; A\n: b\n| c |", '<dl><dt>A</dt><dd>b</dd></dl>' . self::body('<td>c</td>')];
@@ -187,15 +203,7 @@ final class TableTest extends TestCase
     #[DataProvider('provideErrors')]
     public function testReportsError(string $input, string $error): void
     {
-        try {
-            (new OireMarkParser())->parse($input);
-        } catch (OireMarkException $exception) {
-            self::assertSame($error, $exception->id->value . ' ' . $exception->documentLine);
-
-            return;
-        }
-
-        self::fail('There is no error.');
+        self::assertSame($error, Reports::findError($input));
     }
 
     /**
@@ -266,26 +274,25 @@ final class TableTest extends TestCase
     }
 
     /**
+     * Only parses, because a long table takes much memory.
+     *
      * @param Closure(int): string $write
+     * @param string|null          $error The error that has to be found in proportional time too. With any other one,
+     *                                    the test would measure only the rows before it
      */
     #[DataProvider('provideHostileText')]
-    public function testTimeGrowsWithLength(Closure $write): void
+    public function testTimeGrowsWithLength(Closure $write, ?string $error = null): void
     {
+        self::assertSame($error, Reports::findError($write(1_000)));
         self::assertLessThan(Growth::LIMIT, Growth::measure(
             $write,
-            static function(string $text): void {
-                try {
-                    (new OireMarkParser())->parse($text);
-                } catch (OireMarkException) {
-                    // An error at the end of a long table has to be found in proportional time too.
-                }
-            },
+            static fn(string $text): ?string => Reports::catchError(static fn(): Document => (new OireMarkParser())->parse($text)),
             16_000,
         ));
     }
 
     /**
-     * @return iterable<string, array{Closure(int): string}>
+     * @return iterable<string, array{0: Closure(int): string, 1?: string}>
      */
     public static function provideHostileText(): iterable
     {
@@ -296,16 +303,21 @@ final class TableTest extends TestCase
         yield 'braces that nothing closes' => [static fn(int $count): string => str_repeat('|{2 ', $count)];
         yield 'rows below many row spans' => [
             static fn(int $count): string => '| a ' . str_repeat('|{x99999} b ', $count) . str_repeat("\n| c |", $count),
+            'invalid-span 1',
         ];
         yield 'row spans that end one after the other' => [
             static fn(int $count): string => '| a ' . implode('', array_map(
                 static fn(int $rows): string => "|{x{$rows}} b ",
                 range(2, $count + 1),
-            )) . "\n| c |" . str_repeat("\n| d | e |", $count),
+            )) . "\n| c |" . implode('', array_map(
+                static fn(int $columns): string => "\n|{{$columns}} d |",
+                range(2, $count + 1),
+            )),
         ];
         yield 'alignments below many row spans' => [
             static fn(int $count): string => '||< A ' . str_repeat('||<{x99999} B ||>{x99999} C ', $count)
                 . str_repeat("\n||> D", $count),
+            'invalid-span 1',
         ];
         yield 'wide cells below many alignments' => [
             static fn(int $count): string => str_repeat('||< A ||> B ', $count)

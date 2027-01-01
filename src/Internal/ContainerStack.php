@@ -7,7 +7,6 @@ namespace OireMark\Internal;
 use OireMark\ErrorId;
 use OireMark\Exception\OireMarkException;
 use OireMark\Node\BlockNode;
-use OireMark\WarningId;
 
 /**
  * OmPHP, a parser for the OireMark markup language
@@ -149,7 +148,7 @@ final class ContainerStack
         }
 
         if ($container->isEmpty()) {
-            $this->warnings->add(WarningId::EmptyBlock, $container->line, 'The block is empty.');
+            $this->warnings->addEmptyBlock($container->line);
         }
 
         if ($block instanceof LeafBuilder) {

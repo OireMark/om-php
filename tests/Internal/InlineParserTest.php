@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace OireMark\Tests\Internal;
 
-use OireMark\Exception\OireMarkException;
 use OireMark\Internal\FeatureSet;
 use OireMark\Internal\InlineParser;
 use OireMark\Internal\LanguageContext;
@@ -16,6 +15,7 @@ use OireMark\Node\Text;
 use OireMark\OireMarkFeature;
 use OireMark\OireMarkParser;
 use OireMark\Tests\Support\Growth;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -116,24 +116,26 @@ final class InlineParserTest extends TestCase
         yield 'HTML in code' => ['`<b>&amp;`', '<code>&lt;b&gt;&amp;amp;</code>'];
     }
 
+    /**
+     * @param string|null $error The error that has to be found in proportional time too
+     */
     #[DataProvider('provideHostileText')]
-    public function testTimeGrowsWithLength(string $part, string $start = '', string $end = '', string $middle = ''): void
-    {
-        self::assertLessThan(Growth::LIMIT, Growth::measure(
-            static fn(int $count): string => $start . str_repeat($part, $count) . $middle . str_repeat($end, $count),
-            static function(string $text): void {
-                try {
-                    self::parse(1, $text);
-                } catch (OireMarkException) {
-                    // An error at the end of a long line has to be found in proportional time too.
-                }
-            },
-            16_000,
-        ));
+    public function testTimeGrowsWithLength(
+        string $part,
+        string $start = '',
+        string $end = '',
+        string $middle = '',
+        ?string $error = null,
+    ): void {
+        $write = static fn(int $count): string => $start . str_repeat($part, $count) . $middle . str_repeat($end, $count);
+        $read = static fn(string $text): ?string => Reports::catchError(static fn(): array => self::parse(1, $text));
+
+        self::assertSame($error, $read($write(1_000)));
+        self::assertLessThan(Growth::LIMIT, Growth::measure($write, $read, 16_000));
     }
 
     /**
-     * @return iterable<string, array{0: string, 1?: string, 2?: string, 3?: string}>
+     * @return iterable<string, array{0: string, 1?: string, 2?: string, 3?: string, error?: string}>
      */
     public static function provideHostileText(): iterable
     {
@@ -158,14 +160,14 @@ final class InlineParserTest extends TestCase
         yield 'brackets inside each other before an email address' => ['[', '', ']', 'a@b '];
         yield 'schemes inside each other' => ['[a:', '', ']', ' '];
         yield 'email addresses inside each other' => ['[a@b.c', '', ']'];
-        yield 'links inside each other' => ['[a', '', ']:/b'];
+        yield 'links inside each other' => ['[a', '', ']:/b', 'error' => 'nested-link 1'];
         yield 'images inside each other' => ['![a', '', ']:/b'];
         yield 'images' => ['![a]{1x2}:/b '];
         yield 'sizes that nothing closes' => ['![a]{'];
         yield 'names' => ['[a]:[b]'];
         yield 'names that nothing closes' => ['[a]:[b'];
         yield 'language tags as links' => ['[lang a]:/b '];
-        yield 'language spans inside each other' => ['[lang a]', '', '[/lang]'];
+        yield 'language spans inside each other' => ['[lang a]', '', '[/lang]', 'error' => 'nesting-too-deep 1'];
         yield 'blank brackets' => ['[ '];
     }
 

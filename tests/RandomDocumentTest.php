@@ -6,12 +6,14 @@ namespace OireMark\Tests;
 
 use Closure;
 use ErrorException;
+use OireMark\ErrorId;
 use OireMark\Exception\OireMarkException;
 use OireMark\OireMarkParser;
 use OireMark\OireMarkProfile;
 use OireMark\OireMarkResult;
 use OireMark\Tests\Support\DocumentGenerator;
 use OireMark\Tests\Support\HtmlChecker;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Throwable;
@@ -51,11 +53,26 @@ final class RandomDocumentTest extends TestCase
         'strong', 'sub', 'summary', 'sup', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'u', 'ul',
     ];
 
+    /**
+     * The errors that a document can have although its blocks are closed and nested as they should be, because the texts
+     * in it are random.
+     */
+    private const array ERRORS = [
+        ErrorId::InvalidUtf8,
+        ErrorId::InvalidNesting,
+        ErrorId::MismatchedTag,
+        ErrorId::BlockTagMidLine,
+        ErrorId::UnevenTableRow,
+        ErrorId::DuplicateId,
+        ErrorId::NestedLink,
+    ];
+
     public function testDocuments(): void
     {
         [$valid, $html] = self::convertAll(
             new OireMarkParser(),
             static fn(DocumentGenerator $generator): string => $generator->document(),
+            self::ERRORS,
         );
 
         if (self::readNumber('RANDOM_COUNT') !== null) {
@@ -68,6 +85,15 @@ final class RandomDocumentTest extends TestCase
             self::ELEMENTS,
             static fn(string $name): bool => preg_match("/<{$name}[ >]/", $html) !== 1,
         )));
+    }
+
+    public function testNoWordOfLineIsLost(): void
+    {
+        self::convertAll(
+            new OireMarkParser(),
+            static fn(DocumentGenerator $generator): string => $generator->line(),
+            findProblem: self::findLostWord(...),
+        );
     }
 
     public function testDamagedDocuments(): void
@@ -98,12 +124,18 @@ final class RandomDocumentTest extends TestCase
     }
 
     /**
-     * @param Closure(DocumentGenerator): string $write
+     * @param Closure(DocumentGenerator): string      $write
+     * @param list<ErrorId>|null                      $errors      The errors that the documents can have. Null for all
+     * @param (Closure(string, string): ?string)|null $findProblem Looks for something wrong in a document and its HTML
      *
      * @return array{int, string} The number of valid documents and all their HTML
      */
-    private static function convertAll(OireMarkParser $parser, Closure $write): array
-    {
+    private static function convertAll(
+        OireMarkParser $parser,
+        Closure $write,
+        ?array $errors = null,
+        ?Closure $findProblem = null,
+    ): array {
         $first = self::readNumber('RANDOM_SEED') ?? self::FIRST_SEED;
         $count = self::readNumber('RANDOM_COUNT') ?? self::COUNT;
         $valid = 0;
@@ -111,7 +143,11 @@ final class RandomDocumentTest extends TestCase
 
         for ($seed = $first; $seed < $first + $count; ++$seed) {
             $input = $write(new DocumentGenerator($seed));
-            [$result, $problem] = self::convert($parser, $input);
+            [$result, $problem] = self::convert($parser, $input, $errors);
+
+            if ($result !== null && $findProblem !== null) {
+                $problem ??= $findProblem($input, $result->html);
+            }
 
             if ($problem !== null) {
                 self::fail(sprintf(
@@ -146,10 +182,12 @@ final class RandomDocumentTest extends TestCase
     }
 
     /**
+     * @param list<ErrorId>|null $errors The errors that the document can have. Null for all
+     *
      * @return array{OireMarkResult|null, string|null} The result if the document is valid, and what is wrong with the
      *                                                 parser, if anything
      */
-    private static function convert(OireMarkParser $parser, string $input): array
+    private static function convert(OireMarkParser $parser, string $input, ?array $errors): array
     {
         set_error_handler(static function(int $severity, string $message, string $file, int $line): never {
             throw new ErrorException($message, 0, $severity, $file, $line);
@@ -158,7 +196,9 @@ final class RandomDocumentTest extends TestCase
         try {
             $result = $parser->toHtml($input);
         } catch (OireMarkException $exception) {
-            return [null, self::findWrongLine($input, [$exception->documentLine])];
+            return [null, $errors === null || in_array($exception->id, $errors, true)
+                ? self::findWrongLine($input, [$exception->documentLine])
+                : sprintf('The document cannot have the error "%s".', Reports::describeError($exception))];
         } catch (Throwable $throwable) {
             return [null, (string) $throwable];
         } finally {
@@ -169,6 +209,17 @@ final class RandomDocumentTest extends TestCase
             $result,
             self::findWrongLine($input, array_column($result->warnings, 'line')) ?? HtmlChecker::findProblem($result->html),
         ];
+    }
+
+    /**
+     * Checks that every numbered word of a line is somewhere in its HTML.
+     */
+    private static function findLostWord(string $input, string $html): ?string
+    {
+        preg_match_all('/w[0-9]{2}/', $input, $words);
+        $lost = array_filter($words[0] ?? [], static fn(string $word): bool => !str_contains($html, $word));
+
+        return $lost === [] ? null : sprintf('The HTML has lost %s: %s', implode(', ', $lost), $html);
     }
 
     /**

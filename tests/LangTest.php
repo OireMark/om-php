@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace OireMark\Tests;
 
-use OireMark\Exception\OireMarkException;
 use OireMark\Internal\TextDirection;
 use OireMark\Node\Direction;
 use OireMark\Node\Heading;
@@ -14,9 +13,9 @@ use OireMark\Node\Link;
 use OireMark\Node\Paragraph;
 use OireMark\OireMarkFeature;
 use OireMark\OireMarkParser;
-use OireMark\OireMarkWarning;
 use OireMark\Tests\Support\CaseReader;
 use OireMark\Tests\Support\Growth;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -103,6 +102,8 @@ final class LangTest extends TestCase
         yield 'code is escaped' => ['[lang a"&]b[/lang]', '<span lang="a&quot;&amp;">b</span>'];
         yield 'several words are no code' => ['[lang fr de]a[/lang]', '[lang fr de]a[/lang]'];
         yield 'several words alone on the line' => ['[lang fr de]', '[lang fr de]'];
+        yield 'no-break space in a code' => ["[lang fr\u{A0}de]a[/lang]", "[lang fr\u{A0}de]a[/lang]"];
+        yield 'no-break space in a code alone on the line' => ["[lang fr\u{A0}de]", "[lang fr\u{A0}de]"];
         yield 'escaped opening tag' => ['\\[lang fr]a[/lang]', '[lang fr]a[/lang]'];
         yield 'escaped closing tag' => ['[lang fr]a\\[/lang] b[/lang]', '<span lang="fr">a[/lang] b</span>'];
         yield 'closing tag in code' => ['[lang fr]a `[/lang]`', '[lang fr]a <code>[/lang]</code>'];
@@ -128,6 +129,25 @@ final class LangTest extends TestCase
             '<span lang="fr"><a href="/c">b[/lang]</a></span>',
         ];
         yield 'span in an alt text' => ['![a [lang fr]*b*[/lang]]:/c', '<img src="/c" alt="a b">'];
+
+        yield 'closing tag in brackets with an address' => [
+            'a [lang fr]b [https://c.d[/lang]] e',
+            'a <span lang="fr">b [https://c.d</span>] e',
+        ];
+        yield 'closing tag in brackets with an email address' => ['a [lang fr]b [c@d.e[/lang]] f', 'a <span lang="fr">b [c@d.e</span>] f'];
+        yield 'closing tag in brackets with an address in two spans' => [
+            'a [lang fr]b [lang de]c [www.d.e[/lang]] f[/lang]',
+            'a <span lang="fr">b <span lang="de">c [www.d.e</span>] f</span>',
+        ];
+        yield 'closing tag in brackets with an address in an alt text' => [
+            'a ![b [lang fr]c [www.d.e[/lang]]]:/f g',
+            'a <img src="/f" alt="b c [www.d.e]"> g',
+        ];
+        yield 'closing tag in an address without a span' => [
+            '[www.a.b[/lang]]',
+            '<a href="https://www.a.b[/lang]">www.a.b[/lang]</a>',
+        ];
+        yield 'self-link in a span' => ['[lang fr][www.a.b][/lang]', '<span lang="fr"><a href="https://www.a.b">www.a.b</a></span>'];
     }
 
     #[DataProvider('provideDocuments')]
@@ -157,6 +177,22 @@ final class LangTest extends TestCase
             "[lang he]\n[lang ar]\n[/lang]\n[lang fr]\n[/lang]\n[/lang]\n[lang ar]\n[/lang]",
             "<div lang=\"he\" dir=\"rtl\">\n<div lang=\"ar\"></div>\n<div lang=\"fr\" dir=\"ltr\"></div>\n</div>\n"
                 . '<div lang="ar" dir="rtl"></div>',
+        ];
+        yield 'direction after a block with another one' => [
+            "[lang he]\na\n[/lang]\n[lang ar]b[/lang]",
+            "<div lang=\"he\" dir=\"rtl\">\n<p>a</p>\n</div>\n<p><span lang=\"ar\" dir=\"rtl\">b</span></p>",
+        ];
+        yield 'closing tag as text after a block' => [
+            "[lang fr]\na\n[/lang]\nb [/lang] c",
+            "<div lang=\"fr\">\n<p>a</p>\n</div>\n<p>b [/lang] c</p>",
+        ];
+        yield 'block directly after a paragraph' => [
+            "a\n[lang fr]\nb\n[/lang]",
+            "<p>a</p>\n<div lang=\"fr\">\n<p>b</p>\n</div>",
+        ];
+        yield 'block directly after a list' => [
+            "* a\n[lang fr]\n* b\n[/lang]",
+            "<ul>\n<li>a</li>\n</ul>\n<div lang=\"fr\">\n<ul>\n<li>b</li>\n</ul>\n</div>",
         ];
         yield 'direction in a title and a cell' => [
             "[lang he]\n[more [lang en]a[/lang]]\n| [lang ar]b[/lang] |\n[/more]\n[/lang]",
@@ -216,7 +252,7 @@ final class LangTest extends TestCase
     #[DataProvider('provideErrors')]
     public function testReportsError(string $input, string $error): void
     {
-        self::assertSame($error, self::findError(new OireMarkParser(), $input));
+        self::assertSame($error, Reports::findError($input));
     }
 
     /**
@@ -257,18 +293,16 @@ final class LangTest extends TestCase
 
     public function testTagsThatAreTextAreNoErrors(): void
     {
-        $parser = new OireMarkParser();
-
-        self::assertNull(self::findError($parser, str_repeat('[lang fr]', 16) . str_repeat('[/lang]', 16)));
-        self::assertNull(self::findError($parser, str_repeat('[lang fr]', 100) . 'a[/lang]'));
-        self::assertNull(self::findError($parser, 'h2. a [lang fr] {#b}'));
-        self::assertNull(self::findError($parser, "[note a [lang fr]]\n[/note]"));
-        self::assertNull(self::findError($parser, "[def a [lang fr]]\n[/def]"));
+        self::assertNull(Reports::findError(str_repeat('[lang fr]', 16) . str_repeat('[/lang]', 16)));
+        self::assertNull(Reports::findError(str_repeat('[lang fr]', 100) . 'a[/lang]'));
+        self::assertNull(Reports::findError('h2. a [lang fr] {#b}'));
+        self::assertNull(Reports::findError("[note a [lang fr]]\n[/note]"));
+        self::assertNull(Reports::findError("[def a [lang fr]]\n[/def]"));
         // Without the feature, the tags are text only if they would be text anyway.
-        self::assertNull(self::findError(new OireMarkParser(features: []), 'a [lang fr]b'));
+        self::assertNull(Reports::findError('a [lang fr]b', new OireMarkParser(features: [])));
         self::assertSame(
             'feature-not-in-profile 1',
-            self::findError(new OireMarkParser(features: [OireMarkFeature::Links]), 'a [lang]b[/lang]'),
+            Reports::findError('a [lang]b[/lang]', new OireMarkParser(features: [OireMarkFeature::Links])),
         );
     }
 
@@ -276,25 +310,19 @@ final class LangTest extends TestCase
     {
         $warnings = (new OireMarkParser())->parse("A\n\n[lang fr]\n[/lang]")->warnings;
 
-        self::assertSame(['empty-block 3'], array_map(
-            static fn(OireMarkWarning $warning): string => $warning->id->value . ' ' . $warning->line,
-            $warnings,
-        ));
+        self::assertSame(['empty-block 3'], Reports::describeWarnings($warnings));
     }
 
     /**
-     * @param string $end What closes the parts, in as many copies
+     * @param string $end What stands once after all parts
      */
     #[DataProvider('provideHostileText')]
     public function testTimeGrowsWithLength(string $start, string $part, string $end = ''): void
     {
-        self::assertLessThan(Growth::LIMIT, Growth::measure(
-            static fn(int $count): string => $start . str_repeat($part, $count) . $end,
-            static function(string $text): void {
-                self::findError(new OireMarkParser(), $text);
-            },
-            16_000,
-        ));
+        $write = static fn(int $count): string => $start . str_repeat($part, $count) . $end;
+
+        self::assertNull(Reports::findError($write(1_000)));
+        self::assertLessThan(Growth::LIMIT, Growth::measure($write, Reports::findError(...), 16_000));
     }
 
     /**
@@ -324,16 +352,5 @@ final class LangTest extends TestCase
         self::assertGreaterThan(10, count($codes));
 
         return $codes;
-    }
-
-    private static function findError(OireMarkParser $parser, string $input): ?string
-    {
-        try {
-            $parser->toHtml($input);
-        } catch (OireMarkException $exception) {
-            return $exception->id->value . ' ' . $exception->documentLine;
-        }
-
-        return null;
     }
 }

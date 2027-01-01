@@ -1,2 +1,0 @@
-# Conformance cases that do not pass yet, one ID per line. ConformanceTest fails if a listed case
-# passes, if a case that is not listed fails, or if an ID does not exist or is listed twice.

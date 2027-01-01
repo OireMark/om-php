@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OireMark\Tests\Support;
 
 use Closure;
+use RuntimeException;
 
 /**
  * OmPHP, a parser for the OireMark markup language
@@ -34,49 +35,86 @@ final class Growth
 {
     public const float LIMIT = 48.0;
     private const int FACTOR = 16;
-    private const int ATTEMPTS = 5;
+    private const int ROUNDS = 10;
+
+    /** How often each round measures the short text, whose time varies more. */
+    private const int SHORT_ATTEMPTS = 5;
+
+    /** The pause between two rounds in microseconds. */
+    private const int PAUSE = 100_000;
 
     /**
      * Returns how many times as long the long text takes.
      *
      * Other processes can only add to a time, so the shortest of several counts. That matters for the short text,
-     * whose time would otherwise hide slow growth. The long text is measured again only if it seems to take too long.
+     * whose time would otherwise hide slow growth. If the long text seems to take too long, both are measured again
+     * after a pause, so that a machine that is busy for a moment does not make a test fail.
      *
-     * @param Closure(int): string  $write Makes a text from the number of its parts
-     * @param Closure(string): void $read
-     * @param int                   $count The number of parts in the long text
+     * @param Closure(int): string   $write Makes a text from the number of its parts
+     * @param Closure(string): mixed $read
+     * @param int                    $count The number of parts in the long text
      */
     public static function measure(Closure $write, Closure $read, int $count): float
     {
-        $text = $write(intdiv($count, self::FACTOR));
+        $shortText = $write(intdiv($count, self::FACTOR));
+        $longText = $write($count);
         $short = INF;
-
-        for ($i = 0; $i < self::ATTEMPTS; ++$i) {
-            $short = min($short, self::time($read, $text));
-        }
-
-        $text = $write($count);
         $long = INF;
 
-        for ($i = 0; $i < self::ATTEMPTS && $long / $short >= self::LIMIT; ++$i) {
-            $long = min($long, self::time($read, $text));
-        }
+        for ($round = 1; true; ++$round) {
+            for ($i = 0; $i < self::SHORT_ATTEMPTS; ++$i) {
+                $short = min($short, self::time($read, $shortText));
+            }
 
-        return $long / $short;
+            $long = min($long, self::time($read, $longText));
+
+            if ($long / $short < self::LIMIT || $round === self::ROUNDS) {
+                return $long / $short;
+            }
+
+            usleep(self::PAUSE);
+        }
     }
 
     /**
-     * @param Closure(string): void $read
+     * Repeats a text with another number in each copy, in place of "%d".
+     */
+    public static function repeat(string $text, int $count): string
+    {
+        return implode('', array_map(
+            static fn(int $number): string => str_replace('%d', (string) $number, $text),
+            range(1, $count),
+        ));
+    }
+
+    /**
+     * Measures the time of the processor and not that of the clock, which goes on while other processes have their turn.
      *
-     * @return float The time in nanoseconds
+     * @param Closure(string): mixed $read
+     *
+     * @return float The time in microseconds
      */
     private static function time(Closure $read, string $text): float
     {
         // PHP keeps the memory of earlier trees for small blocks, and a long line may then exceed the limit.
         gc_mem_caches();
-        $start = hrtime(true);
+        $start = self::readProcessorTime();
         $read($text);
 
-        return max(1.0, (float) (hrtime(true) - $start));
+        return max(1.0, self::readProcessorTime() - $start);
+    }
+
+    private static function readProcessorTime(): float
+    {
+        $usage = getrusage();
+
+        if ($usage === false) {
+            throw new RuntimeException('The time of the processor is not known.');
+        }
+
+        $seconds = (float) ($usage['ru_utime.tv_sec'] ?? 0) + (float) ($usage['ru_stime.tv_sec'] ?? 0);
+        $microseconds = (float) ($usage['ru_utime.tv_usec'] ?? 0) + (float) ($usage['ru_stime.tv_usec'] ?? 0);
+
+        return 1e6 * $seconds + $microseconds;
     }
 }

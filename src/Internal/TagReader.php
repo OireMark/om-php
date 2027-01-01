@@ -28,6 +28,11 @@ namespace OireMark\Internal;
  */
 final class TagReader
 {
+    public const string LANGUAGE_END = '[/lang]';
+
+    /** What every opening tag of a language span begins with. */
+    private const string LANGUAGE_START = '[lang';
+
     /**
      * Reads the tag between two brackets. Returns null if the text between them is not a tag.
      *
@@ -60,6 +65,27 @@ final class TagReader
         }
 
         return new Tag($name, $isClosing, $argumentOffset);
+    }
+
+    /**
+     * Tells whether the tag [/lang] stands at an offset.
+     */
+    public static function isLanguageEnd(string $text, int $offset): bool
+    {
+        return self::hasAt($text, self::LANGUAGE_END, $offset);
+    }
+
+    /**
+     * Tells whether the text at an offset begins like the opening tag of a language span. read() tells whether it is one.
+     */
+    public static function isLanguageStart(string $text, int $offset): bool
+    {
+        return self::hasAt($text, self::LANGUAGE_START, $offset);
+    }
+
+    private static function hasAt(string $text, string $part, int $offset): bool
+    {
+        return substr_compare($text, $part, $offset, mb_strlen($part, '8bit')) === 0;
     }
 
     /**

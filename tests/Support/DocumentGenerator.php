@@ -45,6 +45,12 @@ final class DocumentGenerator
         ' ', '  ', "\t", "\n", "\n\n", "\r", "\r\n", 'a', 'b', 'a b', 'Я', 'ß', "e\u{301}", 'שלום', '日本', '😀', "\u{A0}", "\u{FEFF}",
         "\0", "\x1B", "\x7F", "\x80", "\xC3", "\xED\xA0\x80", "\xFF",
     ];
+
+    /** Pieces of syntax within a line. None of them takes a text out of the HTML. */
+    private const array LINE_FRAGMENTS = [
+        '', '', ' ', ' ', '*', '_', '`', '\\', '[', '[', '![', ']', ']', ']', ']:/', ']:[b]', ']{2}:/', '[https://', '[www.', '[c@d.',
+        '[lang fr]', '[lang he]', '[/lang]', '[/lang]', '[fn1]',
+    ];
     private const array WORDS = [
         'A', 'b', 'word', 'two words', 'Straße', 'Їжак', 'שלום', '日本語', '😀', '10', '<b>', '"x"', "it's", '&amp;', '&',
         '\\*', '\\[', '\\|', '\\\\', 'a\\ b', '*', '_', 'a*b', '[sic]', '(a)', 'h2.', '1.', '`', '[/foo]',
@@ -81,6 +87,20 @@ final class DocumentGenerator
     public function mixture(): string
     {
         return implode('', $this->repeat(1, 25, fn(): string => $this->pick(self::FRAGMENTS)));
+    }
+
+    /**
+     * Makes a line of numbered words with syntax between them. Every word has to be somewhere in its HTML.
+     */
+    public function line(): string
+    {
+        $line = '';
+
+        foreach (range(10, $this->random->getInt(12, 22)) as $number) {
+            $line .= "w{$number}" . $this->pick(self::LINE_FRAGMENTS) . $this->pick(self::LINE_FRAGMENTS);
+        }
+
+        return $line;
     }
 
     /**

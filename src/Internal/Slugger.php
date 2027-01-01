@@ -37,7 +37,7 @@ final readonly class Slugger
     private const string FALLBACK = 'section';
 
     /** Runs of characters with the Unicode property White_Space. */
-    private const string WHITESPACE = '/[\\p{Z}\\x{9}-\\x{D}\\x{85}]+/u';
+    private const string WHITESPACE = '/[' . Characters::WHITESPACE_CLASS . ']+/u';
 
     /**
      * @param (Closure(string, string|null): string)|null $function The application's own function, if it has one

@@ -78,6 +78,7 @@ final readonly class LinkBuilder
             $dimensions->width,
             $dimensions->height,
             $content,
+            $size,
         );
     }
 

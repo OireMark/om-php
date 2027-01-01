@@ -41,7 +41,6 @@ final class BracketPairs
 
     /** The size of an image. What is wrong between the braces is an error, so nearly everything is accepted. */
     private const string SIZE = '~(*NO_START_OPT)\\G\\{[^{}`]*+(?<!\\\\)\\}(?=:)~';
-    private const string LANGUAGE_END = '[/lang]';
 
     /** @var array<int, int> The offsets of the closing brackets by those of the opening ones */
     private array $closings = [];
@@ -206,14 +205,14 @@ final class BracketPairs
      */
     private function isLanguageTag(int $opening, int $closing): bool
     {
-        if ($this->openLanguages > 0 && substr_compare($this->text, self::LANGUAGE_END, $opening, 7) === 0) {
+        if ($this->openLanguages > 0 && TagReader::isLanguageEnd($this->text, $opening)) {
             --$this->openLanguages;
 
             return true;
         }
 
         if (
-            substr_compare($this->text, '[lang', $opening, 5) !== 0
+            !TagReader::isLanguageStart($this->text, $opening)
             || $closing > $this->findLastLanguageEnd()
             || TagReader::read($this->text, $opening, $closing)?->hasArgument($closing) !== true
         ) {
@@ -232,7 +231,7 @@ final class BracketPairs
             $end = mb_strlen($this->text, '8bit');
 
             for ($offset = $this->findSpecial(0, $end); $offset < $end; $offset = $this->findSpecial($this->skip($offset), $end)) {
-                if ($this->text[$offset] === '[' && substr_compare($this->text, self::LANGUAGE_END, $offset, 7) === 0) {
+                if ($this->text[$offset] === '[' && TagReader::isLanguageEnd($this->text, $offset)) {
                     $this->lastLanguageEnd = $offset;
                 }
             }

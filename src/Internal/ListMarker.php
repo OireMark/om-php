@@ -123,7 +123,7 @@ final readonly class ListMarker
         $length = strspn($text, '*#');
 
         if ($length > 0) {
-            $hasHint = $text[$length - 1] === '#' && preg_match('/\\G\\([1AaIi]\\)/', $text, $matches, 0, $length) === 1;
+            $hasHint = $text[$length - 1] === '#' && preg_match('/(*NO_START_OPT)\\G\\([1AaIi]\\)/', $text, $matches, 0, $length) === 1;
 
             return $hasHint ? $length + 3 : $length;
         }

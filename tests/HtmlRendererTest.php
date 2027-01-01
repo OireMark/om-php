@@ -13,6 +13,8 @@ use OireMark\Node\Document;
 use OireMark\Node\FootnoteDefinition;
 use OireMark\Node\FootnoteReference;
 use OireMark\Node\Heading;
+use OireMark\Node\HorizontalRule;
+use OireMark\Node\Image;
 use OireMark\Node\InlineNode;
 use OireMark\Node\ItemList;
 use OireMark\Node\ListItem;
@@ -21,6 +23,7 @@ use OireMark\Node\Paragraph;
 use OireMark\Node\TaskState;
 use OireMark\Node\Text;
 use OireMark\OireMarkFeature;
+use OireMark\OireMarkProfile;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -125,6 +128,36 @@ final class HtmlRendererTest extends TestCase
             "<section class=\"footnotes\" role=\"doc-endnotes\">\n<ol>\n"
                 . "<li id=\"fn1\"> <a href=\"#&quot;\" role=\"doc-backlink\">↩</a></li>\n</ol>\n</section>",
             (new HtmlRenderer())->render($document),
+        );
+    }
+
+    public function testOnlyParagraphsLoseTheirElementWithoutTheirFeature(): void
+    {
+        self::assertSame(
+            "<h2>a</h2>\nb\n<hr>",
+            (new HtmlRenderer())->render(new Document(
+                [new Heading(1, 2, [new Text(1, 'a')]), new Paragraph(2, [new Text(2, 'b')]), new HorizontalRule(3)],
+                [],
+            )),
+        );
+    }
+
+    public function testFootnotesAreLeftOutWithoutTheFeatureForParagraphs(): void
+    {
+        $document = new Document(
+            [new Paragraph(1, [new Text(1, 'a')])],
+            OireMarkProfile::Inline->features(),
+            footnotes: [new FootnoteDefinition(1, 1, [new Text(1, 'b')])],
+        );
+
+        self::assertSame('a', (new HtmlRenderer())->render($document));
+    }
+
+    public function testImageWithoutAddressIsWrittenAsItWasTyped(): void
+    {
+        self::assertSame(
+            '<p>![a]{&lt;01}:[b]</p>',
+            self::render(new Paragraph(1, [new Image(1, 'a', null, 'b', 1, content: [new Text(1, 'a')], size: '{<01}')])),
         );
     }
 

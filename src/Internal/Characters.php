@@ -36,6 +36,13 @@ final class Characters
         . '|\\xE2\\x80[\\x80-\\x8A\\xA8\\xA9\\xAF]|\\xE2\\x81\\x9F|\\xE3\\x80\\x80)';
 
     /**
+     * The same characters for use inside square brackets, in patterns with the option "u".
+     *
+     * Not \s: in PCRE it also matches U+180E, which has not been whitespace since Unicode 6.3.
+     */
+    public const string WHITESPACE_CLASS = '\\p{Z}\\x{9}-\\x{D}\\x{85}';
+
+    /**
      * Returns the character that ends right before an offset, or an empty string at the start of the text.
      */
     public static function before(string $text, int $offset): string
@@ -75,8 +82,7 @@ final class Characters
      */
     public static function isWhitespace(string $character): bool
     {
-        // Not \s: in PCRE it also matches U+180E, which has not been whitespace since Unicode 6.3.
-        return preg_match('/^[\\p{Z}\\x{9}-\\x{D}\\x{85}]/u', $character) === 1;
+        return preg_match('/^[' . self::WHITESPACE_CLASS . ']/u', $character) === 1;
     }
 
     /**
@@ -84,7 +90,7 @@ final class Characters
      */
     public static function isBlank(string $text): bool
     {
-        return preg_match('/^[\\p{Z}\\x{9}-\\x{D}\\x{85}]*+$/Du', $text) === 1;
+        return preg_match('/^[' . self::WHITESPACE_CLASS . ']*+$/Du', $text) === 1;
     }
 
     /**

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace OireMark\Tests;
 
-use OireMark\Exception\OireMarkException;
 use OireMark\Node\BlockNode;
 use OireMark\Node\Image;
 use OireMark\Node\Link;
@@ -14,6 +13,7 @@ use OireMark\Node\Quote;
 use OireMark\Node\Strong;
 use OireMark\Node\Text;
 use OireMark\OireMarkParser;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -85,6 +85,7 @@ final class LinkTest extends TestCase
         self::assertNull($first->name);
         self::assertSame(300, $first->width);
         self::assertSame(200, $first->height);
+        self::assertSame('{300x0200}', $first->size);
 
         self::assertInstanceOf(Image::class, $second);
         self::assertNull($second->url);
@@ -150,6 +151,11 @@ final class LinkTest extends TestCase
         yield 'brackets in an address' => ['[a]:http://[::1]/b[c] d', '<a href="http://[::1]/b[c]">a</a> d'];
         yield 'closing bracket with nothing open' => ['[a]:/b]c', '<a href="/b]c">a</a>'];
         yield 'closing bracket of a remark' => ['[See [a]:/b.]', '[See <a href="/b">a</a>.]'];
+        yield 'address with brackets at the end of a remark' => [
+            '[see [a]:http://[::1]/b] c',
+            '[see <a href="http://[::1]/b">a</a>] c',
+        ];
+        yield 'address with empty brackets in a remark' => ['[see [a]:/b?c[]=1]', '[see <a href="/b?c[]=1">a</a>]'];
         yield 'escaped bracket in an address' => ['[a [b]:/c\\] d', '[a <a href="/c\\">b</a>] d'];
         yield 'escape at the end of an address' => ['[a]:/b\\*', '<a href="/b\\">a</a>*'];
         yield 'link in an address' => ['[a]:/b[c]:/d', '<a href="/b[c]:/d">a</a>'];
@@ -166,6 +172,7 @@ final class LinkTest extends TestCase
         yield 'code as the text' => ['[`a]`]:/b', '<a href="/b"><code>a]</code></a>'];
         yield 'closing tag as the text' => ['[/note]:/a', '<a href="/a">/note</a>'];
         yield 'tag with a title as the text' => ['[note a]:/b', '<a href="/b">note a</a>'];
+        yield 'tag with a title as the text of a named link' => ['[more a]:[x]', '[more a]:[x]'];
 
         yield 'uppercase scheme' => ['[a]:HTTPS://b', '<a href="HTTPS://b">a</a>'];
         yield 'uppercase www' => ['[a]:WWW.b.c', '<a href="WWW.b.c">a</a>'];
@@ -183,6 +190,7 @@ final class LinkTest extends TestCase
         yield 'self-link with markers and escapes' => ['[http://a/_b_\\*]', '<a href="http://a/_b_\\*">http://a/_b_\\*</a>'];
         yield 'self-link with brackets' => ['[http://[::1]:80/]', '<a href="http://[::1]:80/">http://[::1]:80/</a>'];
         yield 'self-link with code' => ['[http://a`b`]', '[http://a<code>b</code>]'];
+        yield 'self-link with an unpaired backtick' => ['[http://a`b]', '<a href="http://a`b">http://a`b</a>'];
         yield 'self-link before a colon' => ['[www.a.b]: c', '<a href="https://www.a.b">www.a.b</a>: c'];
         yield 'self-link in a remark' => ['[see [a@b.c]]', '[see <a href="mailto:a@b.c">a@b.c</a>]'];
         yield 'two at signs in brackets' => ['[a@b@c.d] [e@f]g.h', '[a@b@c.d] [e@f]g.h'];
@@ -193,6 +201,8 @@ final class LinkTest extends TestCase
 
         yield 'image after a word' => ['a![b]:/c', 'a<img src="/c" alt="b">'];
         yield 'image after an escaped backslash' => ['\\\\![b]:/c', '\\<img src="/c" alt="b">'];
+        yield 'size after an escaped exclamation mark' => ['\\![a]{300}:/b', '![a]{300}:/b'];
+        yield 'empty brackets after an escaped exclamation mark' => ['\\![]:/b', '![]:/b'];
         yield 'exclamation marks' => ['a!![b]:/c', 'a!<img src="/c" alt="b">'];
         yield 'address in brackets after an exclamation mark' => ['a![www.b.c]', 'a![www.b.c]'];
         yield 'size with leading zeros' => ['![a]{0300}:/b', '<img src="/b" alt="a" width="300">'];
@@ -209,12 +219,18 @@ final class LinkTest extends TestCase
             '<a href="/d"><img src="/c" alt="[a]:/b"></a>',
         ];
         yield 'named image' => ['![*a*]{1x2}:[b] ![]:[c]', '![<strong>a</strong>]{1x2}:[b] ![]:[c]'];
+        yield 'named images with zeros at the start of their sizes' => ['![a]{0300x0200}:[b] ![]{x07}:[c]', '![a]{0300x0200}:[b] ![]{x07}:[c]'];
 
         yield 'language span before a colon' => ['[lang fr]a[/lang]:/b', '<span lang="fr">a</span>:/b'];
         yield 'link at the end of a language span' => [
             '[lang fr][a]:/b[/lang]',
             '<span lang="fr"><a href="/b">a</a></span>',
         ];
+        yield 'address with brackets in a language span' => [
+            '[lang fr][a]:/b?c[]=1[/lang]',
+            '<span lang="fr"><a href="/b?c[]=1">a</a></span>',
+        ];
+        yield 'end of a language span in an address without a span' => ['[a]:/b[/lang]', '<a href="/b[/lang]">a</a>'];
         yield 'language tag without its end' => ['[lang fr]:/a', '<a href="/a">lang fr</a>'];
         yield 'end of a language span in code' => ['[lang fr]:/a `[/lang]`', '<a href="/a">lang fr</a> <code>[/lang]</code>'];
         yield 'quote with a full stop after its address' => ['[quote]:/a.', '<a href="/a">quote</a>.'];
@@ -241,15 +257,7 @@ final class LinkTest extends TestCase
     #[DataProvider('provideErrors')]
     public function testReportsError(string $input, string $error): void
     {
-        try {
-            self::parse($input);
-        } catch (OireMarkException $exception) {
-            self::assertSame($error, $exception->id->value . ' ' . $exception->documentLine);
-
-            return;
-        }
-
-        self::fail('There is no error.');
+        self::assertSame($error, Reports::findError($input));
     }
 
     /**

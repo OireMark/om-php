@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OireMark\Internal;
 
+use LogicException;
 use OireMark\OireMarkFeature;
 
 /**
@@ -42,9 +43,10 @@ enum LineKind
     case Text;
 
     /**
-     * Returns the feature that a line of this kind belongs to, or null if every document of several lines has it.
+     * Returns the feature that a line of this kind belongs to. Blank lines and text have none that could be missing:
+     * every document of several lines may have them.
      */
-    public function feature(): ?OireMarkFeature
+    public function feature(): OireMarkFeature
     {
         return match ($this) {
             self::Fence => OireMarkFeature::CodeBlocks,
@@ -54,7 +56,7 @@ enum LineKind
             self::Term, self::Definition => OireMarkFeature::DefinitionLists,
             self::TableRow => OireMarkFeature::Tables,
             self::ShortQuote => OireMarkFeature::ShortQuotes,
-            self::Blank, self::Text => null,
+            self::Blank, self::Text => throw new LogicException('Blank lines and text are always allowed.'),
         };
     }
 }

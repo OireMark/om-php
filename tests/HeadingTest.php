@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace OireMark\Tests;
 
 use Closure;
-use OireMark\ErrorId;
-use OireMark\Exception\OireMarkException;
 use OireMark\Node\Heading;
 use OireMark\Node\Strong;
 use OireMark\OireMarkParser;
-use OireMark\OireMarkWarning;
 use OireMark\Tests\Support\Growth;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use UnexpectedValueException;
@@ -108,16 +106,7 @@ final class HeadingTest extends TestCase
     #[DataProvider('provideFootnoteIds')]
     public function testCustomIdCannotBeThatOfFootnote(string $id): void
     {
-        try {
-            (new OireMarkParser())->parse("h2. A\nh2. B {#{$id}}");
-        } catch (OireMarkException $exception) {
-            self::assertSame(ErrorId::DuplicateId, $exception->id);
-            self::assertSame(2, $exception->documentLine);
-
-            return;
-        }
-
-        self::fail('There is no error.');
+        self::assertSame('duplicate-id 2', Reports::findError("h2. A\nh2. B {#{$id}}"));
     }
 
     /**
@@ -218,10 +207,7 @@ final class HeadingTest extends TestCase
     #[DataProvider('provideWarnings')]
     public function testWarns(string $input, array $warnings): void
     {
-        self::assertSame($warnings, array_map(
-            static fn(OireMarkWarning $warning): string => $warning->id->value . ' ' . $warning->line,
-            (new OireMarkParser())->toHtml($input)->warnings,
-        ));
+        self::assertSame($warnings, Reports::describeWarnings((new OireMarkParser())->toHtml($input)->warnings));
     }
 
     /**

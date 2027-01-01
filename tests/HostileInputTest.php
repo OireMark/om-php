@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace OireMark\Tests;
 
-use OireMark\Exception\OireMarkException;
 use OireMark\OireMarkParser;
 use OireMark\Tests\Support\Growth;
 use OireMark\Tests\Support\HtmlChecker;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -72,12 +72,7 @@ final class HostileInputTest extends TestCase
     #[DataProvider('provideDeepNesting')]
     public function testDeepNestingIsRefused(string $input, int $line): void
     {
-        try {
-            (new OireMarkParser())->toHtml($input);
-            self::fail('There was no exception.');
-        } catch (OireMarkException $exception) {
-            self::assertSame("nesting-too-deep {$line}", $exception->id->value . ' ' . $exception->documentLine);
-        }
+        self::assertSame("nesting-too-deep {$line}", Reports::findError($input));
     }
 
     /**
@@ -97,23 +92,45 @@ final class HostileInputTest extends TestCase
      * Brackets and markers have no limit, because only a few of them can form elements inside each other.
      */
     #[DataProvider('provideDeepText')]
-    public function testDeepTextIsConverted(string $opening, string $closing): void
+    public function testDeepTextIsConverted(string $input, string $html): void
     {
-        $html = (new OireMarkParser())->toHtml(str_repeat($opening, self::MANY) . 'a' . str_repeat($closing, self::MANY))->html;
+        $actual = (new OireMarkParser())->toHtml($input)->html;
 
-        self::assertNull(HtmlChecker::findProblem($html));
+        // PHPUnit would write out both texts if they were not the same.
+        self::assertTrue($actual === $html, 'The text is not converted as expected.');
+        self::assertNull(HtmlChecker::findProblem($actual));
     }
 
     /**
-     * @return iterable<string, array{string, string}>
+     * @return iterable<string, array{string, string}> The line and its HTML
      */
     public static function provideDeepText(): iterable
     {
-        yield 'brackets' => ['[', ']'];
-        yield 'images' => ['![', ']:/a'];
-        yield 'markers' => ['*a ', ' a*'];
-        yield 'markers of several kinds' => ['*_', '_*'];
-        yield 'braces' => ['{', '}'];
+        $brackets = self::nest('[', ']', self::MANY);
+        $braces = self::nest('{', '}', self::MANY);
+
+        yield 'brackets' => [$brackets, "<p>{$brackets}</p>"];
+        yield 'images' => [
+            self::nest('![', ']:/a', self::MANY),
+            // An image in an alt text is only text.
+            '<p><img src="/a" alt="' . self::nest('![', ']:/a', self::MANY - 1) . '"></p>',
+        ];
+        yield 'markers' => [
+            self::nest('*a ', ' a*', self::MANY),
+            // The first marker that can close belongs to the first one that is open.
+            '<p><strong>a ' . str_repeat('*a ', self::MANY - 1) . 'a a</strong>' . str_repeat(' a*', self::MANY - 1) . '</p>',
+        ];
+        yield 'markers of several kinds' => [
+            self::nest('*_', '_*', self::MANY),
+            // Each group of three overlaps, so its markers are literal. Only the innermost two are left.
+            '<p>' . str_repeat('*_', self::MANY - 1) . '<strong><em>a</em></strong>' . str_repeat('_*', self::MANY - 1) . '</p>',
+        ];
+        yield 'braces' => [$braces, "<p>{$braces}</p>"];
+    }
+
+    private static function nest(string $opening, string $closing, int $count): string
+    {
+        return str_repeat($opening, $count) . 'a' . str_repeat($closing, $count);
     }
 
     public function testEverythingThatCanNestIsConvertedAtItsDeepest(): void

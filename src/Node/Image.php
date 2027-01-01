@@ -36,6 +36,8 @@ final readonly class Image implements InlineNode
      * @param int|null         $height  The height in pixels
      * @param list<InlineNode> $content The alt text with its formatting. It is shown instead of the image if the name
      *                                  is not defined
+     * @param string           $size    The size as the author wrote it, with its braces, or an empty string. It is
+     *                                  shown after the alt text if the name is not defined
      */
     public function __construct(
         public int $line,
@@ -45,5 +47,6 @@ final readonly class Image implements InlineNode
         public ?int $width = null,
         public ?int $height = null,
         public array $content = [],
+        public string $size = '',
     ) {}
 }

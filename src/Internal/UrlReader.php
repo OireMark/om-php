@@ -73,7 +73,7 @@ final readonly class UrlReader
             if ($found === '[') {
                 if (
                     preg_match(self::FOOTNOTE_REFERENCE, $this->text, $reference, 0, $position) === 1
-                    || ($isInLanguageSpan && substr_compare($this->text, '[/lang]', $position, 7) === 0)
+                    || ($isInLanguageSpan && TagReader::isLanguageEnd($this->text, $position))
                 ) {
                     return $position;
                 }

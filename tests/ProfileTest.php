@@ -8,6 +8,7 @@ use OireMark\Exception\OireMarkException;
 use OireMark\OireMarkFeature;
 use OireMark\OireMarkParser;
 use OireMark\OireMarkProfile;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -286,6 +287,14 @@ final class ProfileTest extends TestCase
             self::findException('; a', OireMarkProfile::Basic->features())?->getMessage(),
         );
         self::assertSame(
+            'The feature "table of contents" is not allowed in the profile "standard".',
+            self::findException('[toc]', OireMarkProfile::Standard->features())?->getMessage(),
+        );
+        self::assertSame(
+            'The feature "footnotes" is not allowed in the profile "standard".',
+            self::findException("[meta]\nprofile: standard\n[/meta]\na[fn1]", OireMarkFeature::cases())?->getMessage(),
+        );
+        self::assertSame(
             'The feature "headings" is not allowed here.',
             self::findException('h1. a', self::EXAMPLE)?->getMessage(),
         );
@@ -308,9 +317,7 @@ final class ProfileTest extends TestCase
      */
     private static function findError(string $input, array $features): ?string
     {
-        $exception = self::findException($input, $features);
-
-        return $exception === null ? null : $exception->id->value . ' ' . $exception->documentLine;
+        return Reports::findError($input, new OireMarkParser(features: $features));
     }
 
     /**

@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace OireMark\Tests;
 
-use OireMark\Exception\OireMarkException;
 use OireMark\Node\FootnoteDefinition;
 use OireMark\Node\FootnoteReference;
 use OireMark\Node\Paragraph;
 use OireMark\OireMarkParser;
-use OireMark\OireMarkWarning;
 use OireMark\Tests\Support\Growth;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -187,7 +186,7 @@ final class FootnoteTest extends TestCase
         $result = (new OireMarkParser())->toHtml("a\n[fn]\n\n[/fn]");
 
         self::assertSame('<p>a</p>', $result->html);
-        self::assertSame([['empty-block', 2]], self::describe($result->warnings));
+        self::assertSame(['empty-block 2'], Reports::describeWarnings($result->warnings));
     }
 
     #[DataProvider('provideBackLinkSymbols')]
@@ -214,7 +213,7 @@ final class FootnoteTest extends TestCase
     #[DataProvider('provideErrors')]
     public function testReportsError(string $input, string $error): void
     {
-        self::assertSame($error, self::findError($input));
+        self::assertSame($error, Reports::findError($input));
     }
 
     /**
@@ -273,43 +272,43 @@ final class FootnoteTest extends TestCase
         $footnotes = "[fn]\n{$comment}1. a\n{$comment}[/fn]\n";
         $links = "[links]\n{$comment}a: /a\n{$comment}[/links]\n";
 
-        self::assertNull(self::findError($footnotes . $comment . $links . $comment));
-        self::assertNull(self::findError($links . $comment . $footnotes . $comment));
+        self::assertNull(Reports::findError($footnotes . $comment . $links . $comment));
+        self::assertNull(Reports::findError($links . $comment . $footnotes . $comment));
     }
 
     /**
-     * @param list<array{string, int}> $warnings
+     * @param list<string> $warnings
      */
     #[DataProvider('provideWarnings')]
     public function testWarns(string $input, array $warnings): void
     {
-        self::assertSame($warnings, self::describe((new OireMarkParser())->toHtml($input)->warnings));
+        self::assertSame($warnings, Reports::describeWarnings((new OireMarkParser())->toHtml($input)->warnings));
     }
 
     /**
-     * @return iterable<string, array{string, list<array{string, int}>}>
+     * @return iterable<string, array{string, list<string>}>
      */
     public static function provideWarnings(): iterable
     {
         yield 'each reference without a footnote' => [
             "a[fn1][fn1]\nb[fn2]",
-            [['footnote-undefined', 1], ['footnote-undefined', 1], ['footnote-undefined', 2]],
+            ['footnote-undefined 1', 'footnote-undefined 1', 'footnote-undefined 2'],
         ];
         yield 'reference without a footnote in a footnote' => [
             "a[fn1]\n[fn]\n1. b[fn2]\n[/fn]",
-            [['footnote-undefined', 3]],
+            ['footnote-undefined 3'],
         ];
-        yield 'number that no footnote can have' => ['a[fn1234567890]', [['footnote-undefined', 1]]];
+        yield 'number that no footnote can have' => ['a[fn1234567890]', ['footnote-undefined 1']];
         yield 'order of the document' => [
             "a[fn4]\n[fn]\n3. a\n2. b\n3. c\n[/fn]",
-            [['footnote-undefined', 1], ['footnote-unused', 4], ['footnote-duplicate', 5], ['footnote-unused', 5]],
+            ['footnote-undefined 1', 'footnote-unused 4', 'footnote-duplicate 5', 'footnote-unused 5'],
         ];
-        yield 'same label with leading zeros' => ["a[fn1]\n[fn]\n1. b\n01. c\n[/fn]", [['footnote-duplicate', 4]]];
+        yield 'same label with leading zeros' => ["a[fn1]\n[fn]\n1. b\n01. c\n[/fn]", ['footnote-duplicate 4']];
         yield 'reference and address only in a footnote that is replaced' => [
             "a[fn1]\n[fn]\n1. b[fn2][fn3][c]:[d]\n1. c\n2. d\n[/fn]\n[links]\nd: /\n[/links]",
-            [['footnote-duplicate', 4], ['footnote-unused', 5], ['link-unused', 8]],
+            ['footnote-duplicate 4', 'footnote-unused 5', 'link-unused 8'],
         ];
-        yield 'heading of nothing but a reference' => ["h2. [fn1]\n[fn]\n1. a\n[/fn]", [['empty-heading', 1]]];
+        yield 'heading of nothing but a reference' => ["h2. [fn1]\n[fn]\n1. a\n[/fn]", ['empty-heading 1']];
         yield 'numbers that are not in order' => ["a[fn1][fn5]\n[fn]\n5. a\n1. b\n[/fn]", []];
     }
 
@@ -317,8 +316,8 @@ final class FootnoteTest extends TestCase
     public function testTimeGrowsWithLength(string $reference, string $definition): void
     {
         self::assertLessThan(Growth::LIMIT, Growth::measure(
-            static fn(int $count): string => self::repeat($reference, $count) . "\n[fn]\n"
-                . self::repeat($definition, $count) . '[/fn]',
+            static fn(int $count): string => Growth::repeat($reference, $count) . "\n[fn]\n"
+                . Growth::repeat($definition, $count) . '[/fn]',
             static function(string $text): void {
                 (new OireMarkParser())->toHtml($text);
             },
@@ -338,40 +337,5 @@ final class FootnoteTest extends TestCase
         yield 'footnotes that refer to the next one' => ['', "%d. a[fn1%d]\n"];
         yield 'headings like the IDs of references' => ["h2. Fnref1[fn1]\n", "1. a\n"];
         yield 'references without their ends' => ['[fn1', "%d. a\n"];
-    }
-
-    /**
-     * Repeats a text with another number in each copy.
-     */
-    private static function repeat(string $text, int $count): string
-    {
-        return implode('', array_map(
-            static fn(int $number): string => str_replace('%d', (string) $number, $text),
-            range(1, $count),
-        ));
-    }
-
-    private static function findError(string $input): ?string
-    {
-        try {
-            (new OireMarkParser())->parse($input);
-        } catch (OireMarkException $exception) {
-            return $exception->id->value . ' ' . $exception->documentLine;
-        }
-
-        return null;
-    }
-
-    /**
-     * @param list<OireMarkWarning> $warnings
-     *
-     * @return list<array{string, int}>
-     */
-    private static function describe(array $warnings): array
-    {
-        return array_map(
-            static fn(OireMarkWarning $warning): array => [$warning->id->value, $warning->line],
-            $warnings,
-        );
     }
 }

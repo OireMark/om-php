@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OireMark\Internal;
 
+use LogicException;
 use OireMark\OireMarkFeature;
 
 /**
@@ -55,6 +56,9 @@ enum TagName: string
     case Abbreviation = 'abbr';
     case Alert = 'alert';
 
+    /** The message for a language tag without a code, which can stand within a line or begin a block. */
+    public const string MISSING_LANGUAGE = 'The tag [lang] needs a language code, such as [lang fr].';
+
     /**
      * Tells whether the name is kept for a future version of the language, so that using it is an error.
      */
@@ -77,9 +81,10 @@ enum TagName: string
     }
 
     /**
-     * Returns the feature that a block with this tag belongs to, or null for a reserved tag.
+     * Returns the feature that a block with this tag belongs to. A reserved tag has none, and is an error before anybody
+     * asks for it.
      */
-    public function feature(): ?OireMarkFeature
+    public function feature(): OireMarkFeature
     {
         return match ($this) {
             self::Meta => OireMarkFeature::Meta,
@@ -94,7 +99,17 @@ enum TagName: string
             self::Links => OireMarkFeature::NamedAddresses,
             self::Contents => OireMarkFeature::TableOfContents,
             self::Language => OireMarkFeature::LangBlocks,
-            default => null,
+            self::Endnotes,
+            self::Verse,
+            self::Center,
+            self::Right,
+            self::Figure,
+            self::Audio,
+            self::Video,
+            self::Row,
+            self::Cell,
+            self::Abbreviation,
+            self::Alert => throw new LogicException(sprintf('The reserved tag [%s] belongs to no feature.', $this->value)),
         };
     }
 

@@ -118,7 +118,8 @@ final readonly class FeatureSet
     {
         $profile = array_find(
             OireMarkProfile::cases(),
-            fn(OireMarkProfile $profile): bool => $profile->features() === $this->features,
+            // The constructor puts both lists in the same order.
+            fn(OireMarkProfile $profile): bool => (new self($profile->features()))->features === $this->features,
         );
 
         return $profile === null ? 'here' : sprintf('in the profile "%s"', $profile->value);

@@ -28,8 +28,11 @@ namespace OireMark\Internal;
  */
 final class CodeLanguage
 {
-    /** Whitespace would make several classes of one, and the others have a meaning of their own in the line. */
-    private const string EXCLUDED = " \t\v\f[]\\`";
+    /** These have a meaning of their own in the line. */
+    private const string EXCLUDED = '[]\\`';
+
+    /** Whitespace would make several classes of one, and no language code has any. */
+    private const string WHITESPACE = '~' . Characters::WHITESPACE . '~';
 
     /**
      * Tells whether a part of a text is a single word that can name a language. An empty part is valid too: a
@@ -37,6 +40,8 @@ final class CodeLanguage
      */
     public static function isValid(string $text, int $start, int $end): bool
     {
-        return $start + strcspn($text, self::EXCLUDED, $start) >= $end;
+        // Only a part without brackets is copied, so tags inside each other do not make this slow.
+        return $start + strcspn($text, self::EXCLUDED, $start) >= $end
+            && preg_match(self::WHITESPACE, mb_substr($text, $start, $end - $start, '8bit')) !== 1;
     }
 }

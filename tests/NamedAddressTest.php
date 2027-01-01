@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace OireMark\Tests;
 
-use OireMark\Exception\OireMarkException;
 use OireMark\Node\Link;
 use OireMark\Node\LinkDefinition;
 use OireMark\Node\More;
@@ -12,8 +11,9 @@ use OireMark\Node\Paragraph;
 use OireMark\Node\Quote;
 use OireMark\Node\Text;
 use OireMark\OireMarkParser;
-use OireMark\OireMarkWarning;
 use OireMark\Tests\Support\Growth;
+use OireMark\Tests\Support\Reports;
+use OireMark\WarningId;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -93,7 +93,7 @@ final class NamedAddressTest extends TestCase
         $defined = $parser->toHtml("{$input}\n[links]\nn: /u\n[/links]");
 
         self::assertSame(sprintf($html, '<a href="/u">a</a>'), $defined->html);
-        self::assertNotContains('link-unused', array_column(self::describe($defined->warnings), 0));
+        self::assertNotContains(WarningId::LinkUnused, array_column($defined->warnings, 'id'));
 
         self::assertSame(sprintf($html, '[a]:[n]'), $parser->toHtml($input)->html);
     }
@@ -136,6 +136,14 @@ final class NamedAddressTest extends TestCase
         ];
     }
 
+    public function testTagAloneOnItsLineCanBeTextOfLink(): void
+    {
+        self::assertSame(
+            '<p><a href="/y">note</a></p>',
+            (new OireMarkParser())->toHtml("[note]:[x]\n\n[links]\nx: /y\n[/links]")->html,
+        );
+    }
+
     #[DataProvider('provideDefinitions')]
     public function testReadsAddress(string $line, string $url): void
     {
@@ -163,15 +171,7 @@ final class NamedAddressTest extends TestCase
     #[DataProvider('provideErrors')]
     public function testReportsError(string $input, string $error): void
     {
-        try {
-            (new OireMarkParser())->parse($input);
-        } catch (OireMarkException $exception) {
-            self::assertSame($error, $exception->id->value . ' ' . $exception->documentLine);
-
-            return;
-        }
-
-        self::fail('There is no error.');
+        self::assertSame($error, Reports::findError($input));
     }
 
     /**
@@ -221,47 +221,47 @@ final class NamedAddressTest extends TestCase
     }
 
     /**
-     * @param list<array{string, int}> $warnings
+     * @param list<string> $warnings
      */
     #[DataProvider('provideWarnings')]
     public function testWarns(string $input, array $warnings): void
     {
-        self::assertSame($warnings, self::describe((new OireMarkParser())->toHtml($input)->warnings));
+        self::assertSame($warnings, Reports::describeWarnings((new OireMarkParser())->toHtml($input)->warnings));
     }
 
     /**
-     * @return iterable<string, array{string, list<array{string, int}>}>
+     * @return iterable<string, array{string, list<string>}>
      */
     public static function provideWarnings(): iterable
     {
         yield 'order of the document' => [
             "[a]:[x]\n\n[note]\n[/note]\n[quote]:[y]\nA\n[/quote]\nh2.B\n![c]:[z]",
             [
-                ['link-undefined', 1],
-                ['empty-block', 3],
-                ['link-undefined', 5],
-                ['heading-missing-space', 8],
-                ['link-undefined', 9],
+                'link-undefined 1',
+                'empty-block 3',
+                'link-undefined 5',
+                'heading-missing-space 8',
+                'link-undefined 9',
             ],
         ];
-        yield 'one name twice in a line' => ['[a]:[x] [b]:[x]', [['link-undefined', 1], ['link-undefined', 1]]];
+        yield 'one name twice in a line' => ['[a]:[x] [b]:[x]', ['link-undefined 1', 'link-undefined 1']];
         yield 'names that are only used where they do not count' => [
             "`[a]:[b]` \\[a]:[c] ![[a]:[d]]:/e\n[links]\nb: /\nc: /\nd: /\n[/links]",
-            [['link-unused', 3], ['link-unused', 4], ['link-unused', 5]],
+            ['link-unused 3', 'link-unused 4', 'link-unused 5'],
         ];
         yield 'name used in the title of an expandable block' => [
             "[more [a]:[b]]\nA\n[/more]\n[links]\nb: /\n[/links]",
             [],
         ];
-        yield 'empty block' => ["A\n[links]\n\n[/links]", [['empty-block', 2]]];
+        yield 'empty block' => ["A\n[links]\n\n[/links]", ['empty-block 2']];
     }
 
     #[DataProvider('provideManyNames')]
     public function testTimeGrowsWithLength(string $reference, string $definition): void
     {
         self::assertLessThan(Growth::LIMIT, Growth::measure(
-            static fn(int $count): string => self::repeat($reference, $count) . "\n[links]\n"
-                . self::repeat($definition, $count) . '[/links]',
+            static fn(int $count): string => Growth::repeat($reference, $count) . "\n[links]\n"
+                . Growth::repeat($definition, $count) . '[/links]',
             static function(string $text): void {
                 (new OireMarkParser())->parse($text);
             },
@@ -278,29 +278,5 @@ final class NamedAddressTest extends TestCase
         yield 'names in many lines' => ["[a]:[n%d]\n", "n%d: /a\n"];
         yield 'names that are not defined' => ["![a]:[n%d]\n", ''];
         yield 'names that are not used' => ['', "%d: /a\n"];
-    }
-
-    /**
-     * Repeats a text with another number in each copy.
-     */
-    private static function repeat(string $text, int $count): string
-    {
-        return implode('', array_map(
-            static fn(int $number): string => str_replace('%d', (string) $number, $text),
-            range(1, $count),
-        ));
-    }
-
-    /**
-     * @param list<OireMarkWarning> $warnings
-     *
-     * @return list<array{string, int}>
-     */
-    private static function describe(array $warnings): array
-    {
-        return array_map(
-            static fn(OireMarkWarning $warning): array => [$warning->id->value, $warning->line],
-            $warnings,
-        );
     }
 }

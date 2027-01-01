@@ -6,13 +6,12 @@ namespace OireMark\Tests;
 
 use OireMark\Exception\OireMarkException;
 use OireMark\OireMarkParser;
-use OireMark\OireMarkWarning;
 use OireMark\Tests\Support\CaseReader;
 use OireMark\Tests\Support\ConformanceCase;
 use OireMark\Tests\Support\HtmlComparer;
 use OireMark\Tests\Support\Outcome;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\ExpectationFailedException;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -34,52 +33,25 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Runs the conformance suite in spec/tests.
- *
- * A case listed in tests/pending-cases.txt is reported as incomplete while it fails. As soon as it passes,
- * the test fails until the case is taken off the list. Being listed excuses only a wrong result: if the parser
- * throws anything but an OireMarkException, the test fails for a listed case too.
  */
 final class ConformanceTest extends TestCase
 {
     private const string SUITE = __DIR__ . '/../spec/tests';
-    private const string PENDING = __DIR__ . '/pending-cases.txt';
 
     #[DataProvider('provideCases')]
-    public function testCase(ConformanceCase $case, bool $isPending): void
+    public function testCase(ConformanceCase $case): void
     {
-        $outcome = self::convert($case);
-
-        try {
-            self::assertOutcome($case, $outcome);
-        } catch (ExpectationFailedException $failure) {
-            if ($isPending) {
-                self::markTestIncomplete('Listed in tests/pending-cases.txt.');
-            }
-
-            throw $failure;
-        }
-
-        self::assertFalse($isPending, sprintf('%s passes now. Take it off tests/pending-cases.txt.', $case->id));
+        self::assertOutcome($case, self::convert($case));
     }
 
     /**
-     * @return iterable<string, array{ConformanceCase, bool}>
+     * @return iterable<string, array{ConformanceCase}>
      */
     public static function provideCases(): iterable
     {
-        $pending = array_flip(self::readPendingIds());
-
         foreach (CaseReader::readDirectory(self::SUITE) as $id => $case) {
-            yield $id => [$case, isset($pending[$id])];
+            yield $id => [$case];
         }
-    }
-
-    public function testEveryPendingCaseExistsAndIsListedOnce(): void
-    {
-        $pending = self::readPendingIds();
-
-        self::assertSame([], array_values(array_diff($pending, array_keys(CaseReader::readDirectory(self::SUITE)))));
-        self::assertSame(array_values(array_unique($pending)), $pending);
     }
 
     /**
@@ -109,13 +81,10 @@ final class ConformanceTest extends TestCase
                 backLinkSymbol: $case->backLinkSymbol,
             ))->toHtml($case->input);
         } catch (OireMarkException $exception) {
-            return new Outcome(null, $exception->id->value . ' ' . $exception->documentLine);
+            return new Outcome(null, Reports::describeError($exception));
         }
 
-        return new Outcome($result->html, null, array_map(
-            static fn(OireMarkWarning $warning): string => $warning->id->value . ' ' . $warning->line,
-            $result->warnings,
-        ));
+        return new Outcome($result->html, null, Reports::describeWarnings($result->warnings));
     }
 
     private static function assertOutcome(ConformanceCase $case, Outcome $actual): void
@@ -138,18 +107,5 @@ final class ConformanceTest extends TestCase
             self::assertNotFalse($index, sprintf('%s: the warning "%s" is missing.', $message, $warning));
             unset($warnings[$index]);
         }
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function readPendingIds(): array
-    {
-        $lines = array_map(trim(...), explode("\n", CaseReader::readFile(self::PENDING)));
-
-        return array_values(array_filter(
-            $lines,
-            static fn(string $line): bool => $line !== '' && !str_starts_with($line, '#'),
-        ));
     }
 }

@@ -88,6 +88,28 @@ any number of documents.
 The HTML is a fragment, the content of a `body` element, without a page around it. For the page, see
 [Language and Title of the Page](#language-and-title-of-the-page).
 
+### Several Documents on One Page
+
+IDs are unique only within one document. If you put several documents on one page, the IDs of their headings, titled
+notes, titled tables of contents and footnotes can be the same, and then a link to a footnote can lead into the wrong
+document. Documents in the `basic` profile have no IDs, so they can share a page.
+
+An author can also give a heading any ID, even one that your page uses.
+
+### Styling the HTML
+
+OmPHP brings no style sheet. These classes are there for yours:
+
+- `note` and `note-title`: a note and its title.
+- `toc` and `toc-title`: a table of contents and its title.
+- `quote`: the `figure` around a quote with an author.
+- `footnotes`: the section with the footnotes.
+- `mention`: a link whose text begins with @.
+- `language-php` and the like: a code block that names its language.
+
+The cells of an aligned table column have a `style` attribute with `text-align`. A Content-Security-Policy that forbids
+inline styles turns the alignment off.
+
 ## Errors
 
 The first error in a document stops the parser with an `OireMarkException`. It has:
@@ -185,6 +207,10 @@ The feature "headings" is not allowed in the profile "basic".
 A document can name a profile in its `[meta]` block. That can only take features away. If the document asks for more
 than the parser allows, the parser's features apply, and there is a `profile-mismatch` warning.
 
+The names are written in small letters. An unknown name is ignored, also with a `profile-mismatch` warning. A document
+cannot choose `inline`, because that profile does not allow the `[meta]` block: this is a `feature-not-in-profile`
+error.
+
 ### Your Own Set of Features
 
 Instead of a profile, you can give the parser a list of features. They are the cases of the enum `OireMarkFeature`,
@@ -280,8 +306,8 @@ This prints:
 <h2 id="nova-glava-2">Нова глава</h2>
 ```
 
-The parser puts hyphens in place of whitespace, uses `section` if nothing is left, and keeps the IDs unique. If the
-function returns invalid UTF-8, the parser throws an `UnexpectedValueException`.
+The parser puts hyphens in place of whitespace, uses `section` if nothing is left, and keeps the IDs unique within
+the document. If the function returns invalid UTF-8, the parser throws an `UnexpectedValueException`.
 
 ## Working with the Tree
 
@@ -394,6 +420,10 @@ This prints:
 <p>Welcome.</p>
 ```
 
+The parser makes the IDs and the entries of the tables of contents, and `HtmlRenderer` only writes them. If you remove a
+heading, also remove its `ContentsEntry` from every `TableOfContents`. If you add one, give it an ID yourself, and add an
+entry if it should be listed.
+
 `HtmlRenderer` does not know the options of the parser. Its own constructor takes `taskLabel` and `backLinkSymbol`.
 
 ### Language and Title of the Page
@@ -440,7 +470,10 @@ This prints:
 ```
 
 For a language that is written from right to left, such as Hebrew or Arabic, also set `dir="rtl"` on that element.
-Text in another language inside the document gets its `lang` and `dir` from OmPHP.
+
+Text in another language inside the document gets its `lang` from OmPHP, and its `dir` if its direction differs from
+that of the document. For that, OmPHP needs `lang` in the `[meta]` block. Without it, it takes the document to be written
+from left to right, so English text in a Hebrew document gets no `dir="ltr"`.
 
 ## Documents from Strangers
 
@@ -450,6 +483,7 @@ Text in another language inside the document gets its `lang` and `dir` from OmPH
   The parser checks this, not the renderer. If you put addresses into a tree yourself, check them first.
 - Links and images can lead to any other address. OmPHP does not open them.
 - Blocks and lists can be nested at most 16 levels deep, and so can language spans within a line.
+- An author can choose the IDs of headings. See [Several Documents on One Page](#several-documents-on-one-page).
 
 ### Size of the Input
 
@@ -502,6 +536,8 @@ This prints:
 ```html
 <p>Hello, <strong>world</strong>!</p>
 ```
+
+Without the `[meta]` block, a document cannot name its language.
 
 ## Development
 

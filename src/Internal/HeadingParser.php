@@ -34,7 +34,7 @@ final class HeadingParser
      * An ID in braces that ends the line. Without whitespace it is valid in HTML. Without backslashes and
      * backticks it cannot overlap an escape or a code span, so it can be taken off before the text is parsed.
      */
-    private const string CUSTOM_ID = '/^\\{#([^\\p{Z}\\x{9}-\\x{D}\\x{85}{}\\\\`]+)\\}$/Du';
+    private const string CUSTOM_ID = '/^\\{#([^' . Characters::WHITESPACE_CLASS . '{}\\\\`]+)\\}$/Du';
 
     public static function parse(Line $line, InlineParser $inline, LineErrors $errors): Heading
     {

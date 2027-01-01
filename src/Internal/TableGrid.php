@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OireMark\Internal;
 
+use LogicException;
 use OireMark\ErrorId;
 
 /**
@@ -79,11 +80,11 @@ final class TableGrid
 
         $columns = [];
         $range = 0;
-        [$column, $end] = $this->free[0] ?? [0, 0];
+        [$column, $end] = $this->free[0] ?? throw new LogicException('No column is free in the row.');
 
         foreach ($spans as $span) {
             if ($column === $end) {
-                [$column, $end] = $this->free[++$range] ?? [$column, $end];
+                [$column, $end] = $this->free[++$range] ?? throw new LogicException('No column is left for the cell.');
             }
 
             $next = $column + $span->columns;

@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace OireMark\Tests;
 
-use OireMark\Exception\OireMarkException;
 use OireMark\Node\ContentsEntry;
 use OireMark\Node\LangBlock;
 use OireMark\Node\TableOfContents;
 use OireMark\OireMarkParser;
-use OireMark\OireMarkWarning;
 use OireMark\Tests\Support\Growth;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -191,10 +190,7 @@ final class ContentsTest extends TestCase
 
         self::assertSame(
             ['footnote-undefined 3', 'link-undefined 3'],
-            self::sorted(array_map(
-                static fn(OireMarkWarning $warning): string => $warning->id->value . ' ' . $warning->line,
-                $result->warnings,
-            )),
+            self::sorted(Reports::describeWarnings($result->warnings)),
         );
         preg_match_all('/ id="([^"]+)"/', $result->html, $matches, PREG_SET_ORDER);
         self::assertSame(['toc-1', 'fnref1', 'b-c-e', 'fnref1-2', 'fn1'], array_column($matches, 1));
@@ -231,12 +227,7 @@ final class ContentsTest extends TestCase
     #[DataProvider('provideErrors')]
     public function testReportsError(string $input, string $error): void
     {
-        try {
-            (new OireMarkParser())->parse($input);
-            self::fail('There is no error.');
-        } catch (OireMarkException $exception) {
-            self::assertSame($error, $exception->id->value . ' ' . $exception->documentLine);
-        }
+        self::assertSame($error, Reports::findError($input));
     }
 
     /**

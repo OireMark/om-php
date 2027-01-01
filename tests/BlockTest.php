@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace OireMark\Tests;
 
-use OireMark\Exception\OireMarkException;
 use OireMark\Node\BlockNode;
 use OireMark\Node\CodeBlock;
 use OireMark\Node\Heading;
@@ -15,8 +14,8 @@ use OireMark\Node\Paragraph;
 use OireMark\Node\Quote;
 use OireMark\Node\ShortQuote;
 use OireMark\OireMarkParser;
-use OireMark\OireMarkWarning;
 use OireMark\Tests\Support\Growth;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -117,6 +116,8 @@ final class BlockTest extends TestCase
 
         yield 'several words in a code tag' => ['The [code of conduct] applies.', '<p>The [code of conduct] applies.</p>'];
         yield 'code tag with several words alone' => ['[code of conduct]', '<p>[code of conduct]</p>'];
+        yield 'code tag with a no-break space' => ["[code of\u{A0}conduct]", "<p>[code of\u{A0}conduct]</p>"];
+        yield 'fence with a no-break space' => ["```of\u{A0}conduct", "<p>```of\u{A0}conduct</p>"];
         yield 'argument of a tag that takes none' => ["[comment on this]\n[fn 1]", "<p>[comment on this]<br>\n[fn 1]</p>"];
         yield 'argument of a closing tag' => ['[/note that]', '<p>[/note that]</p>'];
         yield 'closing tag that does not exist' => ['[/toc]', '<p>[/toc]</p>'];
@@ -128,6 +129,7 @@ final class BlockTest extends TestCase
         yield 'tag in a code span' => ['See `[note]`.', '<p>See <code>[note]</code>.</p>'];
         yield 'tag after an escaped backtick' => ['\\`\\[note]`', '<p>`[note]`</p>'];
         yield 'tab before the closing bracket' => ["[note a\t]", "<p>[note a\t]</p>"];
+        yield 'space before the closing bracket' => ['[note a ]', '<p>[note a ]</p>'];
 
         yield 'brackets in a title' => ["[quote A [1] `]` \\]]\nB\n[/quote]", self::quote('A [1] <code>]</code> ]')];
         yield 'escaped space as a title' => ["[quote \\ ]\nB\n[/quote]", self::quote("\u{A0}")];
@@ -160,15 +162,7 @@ final class BlockTest extends TestCase
     #[DataProvider('provideErrors')]
     public function testReportsError(string $input, string $error): void
     {
-        try {
-            self::parse($input);
-        } catch (OireMarkException $exception) {
-            self::assertSame($error, $exception->id->value . ' ' . $exception->documentLine);
-
-            return;
-        }
-
-        self::fail('There is no error.');
+        self::assertSame($error, Reports::findError($input));
     }
 
     /**
@@ -216,10 +210,7 @@ final class BlockTest extends TestCase
     #[DataProvider('provideWarnings')]
     public function testWarns(string $input, array $warnings): void
     {
-        self::assertSame($warnings, array_map(
-            static fn(OireMarkWarning $warning): string => $warning->id->value . ' ' . $warning->line,
-            (new OireMarkParser())->toHtml($input)->warnings,
-        ));
+        self::assertSame($warnings, Reports::describeWarnings((new OireMarkParser())->toHtml($input)->warnings));
     }
 
     /**
@@ -237,24 +228,28 @@ final class BlockTest extends TestCase
         yield 'empty comment' => ["[comment]\n[/comment]", []];
     }
 
+    /**
+     * @param string      $end   What closes the parts, in as many copies
+     * @param string      $last  What stands once after all others
+     * @param string|null $error The error that has to be found in proportional time too. With any other one, the test
+     *                           would measure only the text before it
+     */
     #[DataProvider('provideHostileText')]
-    public function testTimeGrowsWithLength(string $start, string $part, string $end = ''): void
-    {
-        self::assertLessThan(Growth::LIMIT, Growth::measure(
-            static fn(int $count): string => $start . str_repeat($part, $count) . str_repeat($end, $count),
-            static function(string $text): void {
-                try {
-                    self::parse($text);
-                } catch (OireMarkException) {
-                    // An error at the end of a long line has to be found in proportional time too.
-                }
-            },
-            16_000,
-        ));
+    public function testTimeGrowsWithLength(
+        string $start,
+        string $part,
+        string $end = '',
+        string $last = '',
+        ?string $error = null,
+    ): void {
+        $write = static fn(int $count): string => $start . str_repeat($part, $count) . str_repeat($end, $count) . $last;
+
+        self::assertSame($error, Reports::findError($write(1_000)));
+        self::assertLessThan(Growth::LIMIT, Growth::measure($write, Reports::findError(...), 16_000));
     }
 
     /**
-     * @return iterable<string, array{0: string, 1: string, 2?: string}>
+     * @return iterable<string, array{0: string, 1: string, 2?: string, last?: string, error?: string}>
      */
     public static function provideHostileText(): iterable
     {
@@ -262,22 +257,22 @@ final class BlockTest extends TestCase
         yield 'nested brackets' => ['', '[', ']'];
         yield 'tags that nothing closes' => ['', '[note '];
         yield 'code tags that nothing closes' => ['', '[code a'];
-        yield 'nested tags' => ['A ', '[note a', ']'];
-        yield 'tags' => ['A ', '[note]'];
+        yield 'nested tags' => ['A ', '[note a', ']', 'error' => 'block-tag-mid-line 1'];
+        yield 'tags' => ['A ', '[note]', 'error' => 'block-tag-mid-line 1'];
         yield 'brackets and backticks' => ['', '[`` ]\\`'];
-        yield 'lines of code' => ["[code]\n", "a\n"];
-        yield 'fences that are too short' => ["````\n", "```\n"];
+        yield 'lines of code' => ["[code]\n", "a\n", 'last' => '[/code]'];
+        yield 'fences that are too short' => ["````\n", "```\n", 'last' => '````'];
         yield 'lines of a short quote' => ['', "> a\n>\n"];
         yield 'blocks with an ID' => ['', "[note a]\n[/note]\n"];
-        yield 'long list marker' => ['', '*', ' a'];
-        yield 'long number of a list item' => ['', '1.', ' a'];
+        yield 'long list marker' => ['', '*', ' a', 'error' => 'nesting-too-deep 1'];
+        yield 'long number of a list item' => ['', '1.', ' a', 'error' => 'nesting-too-deep 1'];
         yield 'long digits of a list item' => ['', '1', '. a'];
         yield 'list items' => ['', "1. a\nb\n"];
         yield 'nested list items' => ['', "* a\n** b\n*# c\n"];
         yield 'lists of different types' => ['', "* a\n# b\n"];
-        yield 'task box that nothing closes' => ['* [', ' '];
+        yield 'task box that nothing closes' => ['* [', ' ', 'last' => 'a'];
         yield 'lines with a misplaced style hint' => ["# a\n", "#(A) b\n"];
-        yield 'terms' => ['', "; a\n"];
+        yield 'terms' => ['', "; a\n", 'last' => ': b'];
         yield 'definitions' => ["; a\n", ": b\nc\n"];
         yield 'definitions in the long form' => ['', "[def a]\nb\n[/def]\n"];
         yield 'comments in a paragraph' => ['', "a\n[comment]\n[/comment]\n"];

@@ -73,10 +73,6 @@ final class ColumnAlignments
 
     public function at(int $column): ?CellAlignment
     {
-        if ($this->alignments === []) {
-            return null;
-        }
-
         $latest = -1;
 
         for ($node = $column + $this->width; $node > 0; $node >>= 1) {

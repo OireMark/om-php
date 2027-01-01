@@ -7,7 +7,6 @@ namespace OireMark\Internal;
 use OireMark\ErrorId;
 use OireMark\Exception\OireMarkException;
 use OireMark\Node\LinkDefinition;
-use OireMark\WarningId;
 
 /**
  * OmPHP, a parser for the OireMark markup language
@@ -87,7 +86,7 @@ final class LinksBlock
         $this->isClosed = true;
 
         if ($this->definitions === []) {
-            $this->warnings->add(WarningId::EmptyBlock, $line, 'The block is empty.');
+            $this->warnings->addEmptyBlock($line);
         }
     }
 

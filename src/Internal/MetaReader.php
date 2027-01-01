@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OireMark\Internal;
 
+use LogicException;
 use OireMark\ErrorId;
 use OireMark\Exception\OireMarkException;
 use OireMark\OireMarkFeature;
@@ -138,7 +139,7 @@ final class MetaReader
                 throw self::createNotFirstError($line);
             }
 
-            $this->close($line);
+            $this->close();
         } elseif ($tag->isClosing && !$tag->name->isReserved()) {
             throw new OireMarkException(
                 ErrorId::MismatchedTag,
@@ -195,9 +196,9 @@ final class MetaReader
     /**
      * @throws OireMarkException If the block is not allowed
      */
-    private function close(int $line): void
+    private function close(): void
     {
-        $openLine = $this->openLine ?? $line;
+        $openLine = $this->openLine ?? throw new LogicException('The block [meta] is not open.');
         $this->openLine = null;
         $this->applyProfile();
 
@@ -206,7 +207,7 @@ final class MetaReader
         $errors->throwFirst();
 
         if ($this->isEmpty) {
-            $this->warnings->add(WarningId::EmptyBlock, $openLine, 'The block is empty.');
+            $this->warnings->addEmptyBlock($openLine);
         }
     }
 

@@ -83,9 +83,11 @@ every other check of a line before calling it.
 ### Adding a Block
 
 1. Add its node to `src/Node/`, as a `BlockNode`, or a `ContainerNode` if it contains blocks.
-2. Add a case to `LineKind`, or to `TagName` if it has a tag. Add its feature in the method `feature()` there, and,
-   if the spec has a new one, to `OireMarkFeature` and `OireMarkProfile`.
-3. Recognize it in `LineClassifier::classify()`, in the guide's order. Tags are recognized already.
+2. Add a case to `LineKind`, or to `TagName` if it has a tag. A reserved name is a case there already: take it out of
+   `isReserved()`. Add its feature in the method `feature()` there, and, if the spec has a new one, to
+   `OireMarkFeature` and `OireMarkProfile`.
+3. Recognize it in `LineClassifier::classify()`, in the guide's order. A tag needs no code there, but if it takes no
+   argument or has no closing tag, say so in `TagReader::isForm()`.
 4. Build it in `BlockScanner::scanLine()` or `scanTag()`. If the next lines can continue it, write a `LeafBuilder`, or
    a `TextBuilder` if plain text can. If it is a container, `createBuilder()` makes its node.
 5. Say in `Container::allows()` what may stand in it, and where it may stand.
@@ -109,7 +111,8 @@ README, which `ReadmeTest` checks.
 ## Speed
 
 Parsing must take time in proportion to the input, also for hostile input. The tests named `testTimeGrowsWithLength`
-check it with `tests/Support/Growth.php`: add a pattern for every construct that could be slow. Besides the byte offsets
+check it with `tests/Support/Growth.php`: add a pattern for every construct that could be slow. If the pattern is an
+invalid document, name its error, so that the test cannot measure a parser that stops early. Besides the byte offsets
 below, these were the traps:
 
 - **A list that changes has one owner.** PHP copies an array when it changes and something else refers to it. So do not
@@ -128,8 +131,8 @@ addresses and a long `task-label`. See "Findings for the spec" in the plan, and 
 - `src/` itself holds what an application uses, `src/Node/` the document tree, `src/Exception/` the exception,
   and `src/Internal/` everything an application must not use. No folders by kind of class (`Service`, `Enum`).
 - `tests/` has a test for each area of the language, `tests/Internal/` tests of single internal classes, and
-  `tests/Support/` the tools for them. `ConformanceTest` runs the suite of the spec. The list of cases that do not
-  pass yet, `tests/pending-cases.txt`, is empty and must stay empty.
+  `tests/Support/` the tools for them, such as `Reports`, which finds the error and the warnings of a document.
+  `ConformanceTest` runs the suite of the spec. Every case has to pass.
 - `ReadmeTest` runs every PHP block of the README and compares what it prints with the next block. `PlanTest`
   converts every plan in `docs/plans/` and expects no error and no warning.
 - Final classes, readonly nodes. Public classes carry `@psalm-api`, internal ones are `@internal`.

@@ -100,7 +100,8 @@ final readonly class HtmlRenderer
 
     /**
      * If the document may not have paragraphs, as in the inline profile, the text of its line is written without a "p"
-     * element, so that it fits inside any other.
+     * element, so that it fits inside any other. The parser finds no footnotes in such a document. If an application
+     * adds some, they are left out, because their section would not fit there.
      */
     public function render(Document $document): string
     {
@@ -479,9 +480,7 @@ final readonly class HtmlRenderer
     private function renderImage(Image $image): string
     {
         if ($image->url === null) {
-            $size = (string) $image->width . ($image->height === null ? '' : "x{$image->height}");
-
-            return '![' . $this->renderInlines($image->content) . ']' . ($size === '' ? '' : "{{$size}}")
+            return '![' . $this->renderInlines($image->content) . ']' . self::escape($image->size)
                 . ':[' . self::escape($image->name ?? '') . ']';
         }
 

@@ -40,6 +40,16 @@ final class WarningCollector
     }
 
     /**
+     * Warns about a block without content.
+     *
+     * @param int $line The line of its opening tag
+     */
+    public function addEmptyBlock(int $line): void
+    {
+        $this->add(WarningId::EmptyBlock, $line, 'The block is empty.');
+    }
+
+    /**
      * @return list<OireMarkWarning> In the order of the lines. On the same line, in the order in which they were added
      */
     public function all(): array

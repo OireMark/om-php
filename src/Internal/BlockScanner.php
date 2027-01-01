@@ -301,13 +301,9 @@ final class BlockScanner
      */
     private function checkFeature(LineKind|TagName $block, int $line): void
     {
-        $feature = $block->feature();
-
-        if ($feature !== null) {
-            $errors = new LineErrors($line);
-            $this->features->check($feature, $errors);
-            $errors->throwFirst();
-        }
+        $errors = new LineErrors($line);
+        $this->features->check($block->feature(), $errors);
+        $errors->throwFirst();
     }
 
     /**
@@ -437,11 +433,7 @@ final class BlockScanner
         $language = $line->text;
 
         if ($language === '') {
-            throw new OireMarkException(
-                ErrorId::LangWithoutCode,
-                $number,
-                'The tag [lang] needs a language code, such as [lang fr].',
-            );
+            throw new OireMarkException(ErrorId::LangWithoutCode, $number, TagName::MISSING_LANGUAGE);
         }
 
         $this->closeLeaf();

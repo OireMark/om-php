@@ -288,6 +288,7 @@ final class Resolver
             $image->width,
             $image->height,
             $image->content,
+            $image->size,
         );
     }
 

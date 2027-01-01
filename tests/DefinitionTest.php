@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace OireMark\Tests;
 
-use OireMark\Exception\OireMarkException;
 use OireMark\Node\DefinitionList;
 use OireMark\Node\DefinitionTerm;
 use OireMark\Node\LongDefinition;
 use OireMark\Node\Paragraph;
 use OireMark\Node\ShortDefinition;
 use OireMark\OireMarkParser;
-use OireMark\OireMarkWarning;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -118,15 +117,7 @@ final class DefinitionTest extends TestCase
     #[DataProvider('provideErrors')]
     public function testReportsError(string $input, string $error): void
     {
-        try {
-            (new OireMarkParser())->parse($input);
-        } catch (OireMarkException $exception) {
-            self::assertSame($error, $exception->id->value . ' ' . $exception->documentLine);
-
-            return;
-        }
-
-        self::fail('There is no error.');
+        self::assertSame($error, Reports::findError($input));
     }
 
     /**
@@ -179,9 +170,6 @@ final class DefinitionTest extends TestCase
     {
         $warnings = (new OireMarkParser())->toHtml("; A\n: b\n[def C]\n\n[/def]\n[def D]\ne\n[/def]")->warnings;
 
-        self::assertSame(['empty-block 3'], array_map(
-            static fn(OireMarkWarning $warning): string => $warning->id->value . ' ' . $warning->line,
-            $warnings,
-        ));
+        self::assertSame(['empty-block 3'], Reports::describeWarnings($warnings));
     }
 }

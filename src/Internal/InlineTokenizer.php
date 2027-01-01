@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OireMark\Internal;
 
+use LogicException;
 use OireMark\ErrorId;
 use OireMark\Node\Code;
 use OireMark\Node\FootnoteReference;
@@ -189,7 +190,12 @@ final class InlineTokenizer
             $this->readLink($opening);
         } elseif ($this->brackets->isNoteReference($opening) && $this->text[$opening + 1] === 'f') {
             $this->readFootnoteReference($closing);
-        } elseif (!$this->brackets->isImage($opening) && $this->selfLinks->isSelfLink($opening, $closing)) {
+        } elseif (
+            // Brackets with the end of a language span in them are text, because an address cannot contain it.
+            ($language === null || $language->closing > $closing)
+            && !$this->brackets->isImage($opening)
+            && $this->selfLinks->isSelfLink($opening, $closing)
+        ) {
             $this->readSelfLink($closing);
         } else {
             $this->checkTag($closing);
@@ -283,7 +289,7 @@ final class InlineTokenizer
             }
         } elseif (!$tag->hasArgument($closing)) {
             $this->features->check(OireMarkFeature::LangSpans, $this->errors);
-            $this->errors->add(ErrorId::LangWithoutCode, 'The tag [lang] needs a language code, such as [lang fr].');
+            $this->errors->add(ErrorId::LangWithoutCode, TagName::MISSING_LANGUAGE);
         } elseif ($this->endsLine && $closing === mb_strlen($this->text, '8bit') - 1) {
             $this->reportTagMidLine($tag);
         }
@@ -316,7 +322,8 @@ final class InlineTokenizer
         }
 
         $this->features->check(OireMarkFeature::LangSpans, $this->errors);
-        $start = TagReader::read($this->text, $this->offset, $closing)->argumentOffset ?? $closing;
+        $start = TagReader::read($this->text, $this->offset, $closing)->argumentOffset
+            ?? throw new LogicException('A language span starts without a tag.');
         $language = $this->slice($start, $closing - $start);
         $outer = $this->innermostLanguage()->context ?? $this->language;
         $this->languages[] = new OpenLanguage($language, $end, $outer->enterSpan($language));
@@ -339,7 +346,7 @@ final class InlineTokenizer
             MarkerPairer::build($this->tokens, $this->features, $this->errors),
             $span->context->directionWithin($outer),
         );
-        $this->tokens = array_pop($this->outerTokens) ?? [];
+        $this->tokens = $this->popOuterTokens();
         $this->tokens[] = $node;
         $this->offset = $closing + 1;
     }
@@ -354,7 +361,8 @@ final class InlineTokenizer
      */
     private function openConstruct(ConstructKind $kind, int $opening): void
     {
-        $this->open[] = new OpenConstruct($kind, $opening, $this->brackets->closing($opening) ?? $opening);
+        $closing = $this->brackets->closing($opening) ?? throw new LogicException('Nothing closes the link or image.');
+        $this->open[] = new OpenConstruct($kind, $opening, $closing);
 
         if ($kind === ConstructKind::Literal) {
             $this->addText($opening + 1 - $this->offset);
@@ -379,8 +387,12 @@ final class InlineTokenizer
         }
 
         array_pop($this->open);
-        $start = $this->brackets->addressStart($construct->opening) ?? $this->offset;
-        $end = $this->brackets->addressEnd($construct->opening) ?? $this->offset + 1;
+        $start = $this->brackets->addressStart($construct->opening);
+        $end = $this->brackets->addressEnd($construct->opening);
+
+        if ($start === null || $end === null) {
+            throw new LogicException('The link or image has no address.');
+        }
 
         if ($construct->kind === ConstructKind::Literal) {
             $this->addText($end - $this->offset);
@@ -395,10 +407,20 @@ final class InlineTokenizer
             ? $this->links->buildImage($this->tokens, $size, $address)
             : $this->links->buildLink($this->tokens, $address);
 
-        $this->tokens = array_pop($this->outerTokens) ?? [];
+        $this->tokens = $this->popOuterTokens();
         $this->tokens[] = $node;
         $this->offset = $end;
         $this->constructEnd = $end;
+    }
+
+    /**
+     * Returns the tokens before the link, image or language span that ends.
+     *
+     * @return list<string|InlineNode|Marker>
+     */
+    private function popOuterTokens(): array
+    {
+        return array_pop($this->outerTokens) ?? throw new LogicException('The text before a construct is missing.');
     }
 
     /**

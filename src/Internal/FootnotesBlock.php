@@ -79,7 +79,7 @@ final class FootnotesBlock
         $this->isClosed = true;
 
         if ($this->definitions === []) {
-            $this->warnings->add(WarningId::EmptyBlock, $line, 'The block is empty.');
+            $this->warnings->addEmptyBlock($line);
         }
     }
 

@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace OireMark\Tests;
 
-use OireMark\Exception\OireMarkException;
 use OireMark\OireMarkFeature;
 use OireMark\OireMarkParser;
 use OireMark\OireMarkProfile;
-use OireMark\OireMarkWarning;
 use OireMark\Tests\Support\Growth;
+use OireMark\Tests\Support\Reports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -69,15 +68,7 @@ final class MetaTest extends TestCase
     #[DataProvider('provideErrors')]
     public function testReportsError(string $input, string $error): void
     {
-        try {
-            (new OireMarkParser())->parse($input);
-        } catch (OireMarkException $exception) {
-            self::assertSame($error, $exception->id->value . ' ' . $exception->documentLine);
-
-            return;
-        }
-
-        self::fail('There is no error.');
+        self::assertSame($error, Reports::findError($input));
     }
 
     /**
@@ -116,10 +107,7 @@ final class MetaTest extends TestCase
     #[DataProvider('provideWarnings')]
     public function testWarns(string $lines, array $warnings, ?array $features = null): void
     {
-        self::assertSame($warnings, array_map(
-            static fn(OireMarkWarning $warning): string => $warning->id->value . ' ' . $warning->line,
-            (new OireMarkParser(features: $features))->toHtml("[meta]\n{$lines}[/meta]")->warnings,
-        ));
+        self::assertSame($warnings, Reports::describeWarnings((new OireMarkParser(features: $features))->toHtml("[meta]\n{$lines}[/meta]")->warnings));
     }
 
     /**
@@ -131,6 +119,7 @@ final class MetaTest extends TestCase
         yield 'unknown keys' => ["color: red\nlang: en\nLang: en\n", ['meta-unknown-key 2', 'meta-unknown-key 4']];
         yield 'empty block' => ["\n[comment]\n[/comment]\n", ['empty-block 1']];
         yield 'profile that does not exist' => ["lang: en\nprofile: Basic\n", ['profile-mismatch 3']];
+        yield 'profile before another key' => ["profile: none\ntitle: A\n", ['profile-mismatch 2']];
         yield 'wider profile than allowed' => [
             "lang: en\nprofile: standard\n",
             ['profile-mismatch 3'],
@@ -145,32 +134,28 @@ final class MetaTest extends TestCase
         yield 'last of two profiles' => ["profile: full\nprofile: basic\n", [], OireMarkProfile::Basic->features()];
     }
 
+    /**
+     * @param string|null $error The error that has to be found in proportional time too
+     */
     #[DataProvider('provideHostileText')]
-    public function testTimeGrowsWithLength(string $start, string $part): void
+    public function testTimeGrowsWithLength(string $start, string $part, string $end = '', ?string $error = null): void
     {
-        self::assertLessThan(Growth::LIMIT, Growth::measure(
-            static fn(int $count): string => $start . str_repeat($part, $count) . "\n[/meta]",
-            static function(string $text): void {
-                try {
-                    (new OireMarkParser())->parse($text);
-                } catch (OireMarkException) {
-                    // An error at the end of a long line has to be found in proportional time too.
-                }
-            },
-            16_000,
-        ));
+        $write = static fn(int $count): string => $start . str_repeat($part, $count) . $end . "\n[/meta]";
+
+        self::assertSame($error, Reports::findError($write(1_000)));
+        self::assertLessThan(Growth::LIMIT, Growth::measure($write, Reports::findError(...), 16_000));
     }
 
     /**
-     * @return iterable<string, array{string, string}>
+     * @return iterable<string, array{0: string, 1: string, 2?: string, error?: string}>
      */
     public static function provideHostileText(): iterable
     {
         yield 'lines with the same key' => ["[meta]\n", "lang: en\n"];
         yield 'unknown keys' => ["[meta]\n", "a: b\n"];
-        yield 'spaces without a colon' => ["[meta]\na", ' '];
+        yield 'spaces without a colon' => ["[meta]\na", ' ', 'b', 'error' => 'invalid-nesting 2'];
         yield 'spaces in a value' => ["[meta]\ntitle: a", ' a'];
         yield 'colons' => ["[meta]\ntitle", ':'];
-        yield 'brackets' => ["[meta]\n", '['];
+        yield 'brackets' => ["[meta]\n", '[', 'error' => 'invalid-nesting 2'];
     }
 }
